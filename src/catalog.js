@@ -1,42 +1,39 @@
 /**
- * Static game catalog: Levels L1–L9, Pizza toppings, Bento fillings,
- * unlock thresholds, customers, and cascading smart defaults.
+ * Static game catalog: Levels L01–L09, Pizza toppings, Bento fillings,
+ * unlock thresholds, order tickets, and cascading smart defaults.
  */
 
 export const LEVELS = [
   {
     id: 1,
-    code: 'L1',
+    code: 'L01',
     name: 'Dough Beginner',
-    tagline: 'Spot slices & finish 1 whole',
+    tagline: 'Equivalent cuts, finish 1 whole & bigger shares',
     audience: '2nd Grade',
-    accent: '#2F8F5B',
     defaultInput: 'builder',
     allowBuilder: true,
     defaultVisuals: true,
     defaultRequireSimplified: false,
-    warmthSeconds: 22,
+    warmthSeconds: 26,
   },
   {
     id: 2,
-    code: 'L2',
+    code: 'L02',
     name: 'Slice Siblings',
     tagline: 'Add & subtract matching slices (≤ 1)',
     audience: '2nd–3rd Grade',
-    accent: '#3B9E6C',
     defaultInput: 'builder',
     allowBuilder: true,
     defaultVisuals: true,
     defaultRequireSimplified: false,
-    warmthSeconds: 25,
+    warmthSeconds: 26,
   },
   {
     id: 3,
-    code: 'L3',
+    code: 'L03',
     name: 'Double Decker',
-    tagline: 'Matching slices past 1 whole',
+    tagline: 'Matching slices crossing 1 whole',
     audience: '3rd Grade',
-    accent: '#D9822B',
     defaultInput: 'choices',
     allowBuilder: true,
     defaultVisuals: true,
@@ -45,81 +42,75 @@ export const LEVELS = [
   },
   {
     id: 4,
-    code: 'L4',
+    code: 'L04',
     name: 'Easy Splits',
     tagline: 'One slice size divides the other',
     audience: '3rd–4th Grade',
-    accent: '#E06D2F',
     defaultInput: 'choices',
     allowBuilder: true,
     defaultVisuals: true,
     defaultRequireSimplified: false,
-    warmthSeconds: 32,
+    warmthSeconds: 34,
   },
   {
     id: 5,
-    code: 'L5',
+    code: 'L05',
     name: 'Cross-Cut Chef',
     tagline: 'Unlike slices, small common cuts (≤ 12)',
     audience: '4th Grade',
-    accent: '#D95336',
     defaultInput: 'choices',
     allowBuilder: true,
     defaultVisuals: true,
     defaultRequireSimplified: false,
-    warmthSeconds: 38,
+    warmthSeconds: 40,
   },
   {
     id: 6,
-    code: 'L6',
+    code: 'L06',
     name: 'Master Reducer',
-    tagline: 'Bigger slices & simplest form',
+    tagline: 'Larger denominators & simplest form',
     audience: '5th Grade',
-    accent: '#C43E35',
     defaultInput: 'keypad',
     allowBuilder: false,
     defaultVisuals: true,
     defaultRequireSimplified: true,
-    warmthSeconds: 45,
+    warmthSeconds: 48,
   },
   {
     id: 7,
-    code: 'L7',
+    code: 'L07',
     name: 'Mixed-Up Orders',
     tagline: 'Mixed numbers with carrying & borrowing',
     audience: '5th–6th Grade',
-    accent: '#A83254',
     defaultInput: 'keypad',
     allowBuilder: false,
     defaultVisuals: true,
     defaultRequireSimplified: true,
-    warmthSeconds: 55,
+    warmthSeconds: 56,
   },
   {
     id: 8,
-    code: 'L8',
+    code: 'L08',
     name: 'Head Chef',
     tagline: '3-fraction combos & recipe scaling',
     audience: 'Parent Warm-Up',
-    accent: '#7D356B',
     defaultInput: 'keypad',
     allowBuilder: false,
     defaultVisuals: false,
     defaultRequireSimplified: true,
-    warmthSeconds: 65,
+    warmthSeconds: 68,
   },
   {
     id: 9,
-    code: 'L9',
+    code: 'L09',
     name: 'Kitchen Nightmare',
-    tagline: 'Ugly primes, gnarly borrowing & chaos!',
+    tagline: 'Ugly primes, gnarly borrowing & mixed division',
     audience: 'Humble the Parents',
-    accent: '#2D1F16',
     defaultInput: 'keypad',
     allowBuilder: false,
     defaultVisuals: false,
     defaultRequireSimplified: true,
-    warmthSeconds: 90,
+    warmthSeconds: 95,
   },
 ];
 
@@ -129,45 +120,43 @@ export function getLevel(id) {
 
 export const INPUT_MODES = [
   { id: 'builder', label: 'Tap Slices', short: 'Tap Slices' },
-  { id: 'choices', label: 'Multiple Choice', short: 'Choices' },
-  { id: 'keypad', label: 'Fraction Keypad', short: 'Keypad' },
+  { id: 'choices', label: 'Choices', short: 'Choices' },
+  { id: 'keypad', label: 'Keypad', short: 'Keypad' },
 ];
 
 export const DISH_TYPES = [
-  { id: 'pizza', label: 'Pizza', emoji: '🍕', containerWord: 'pan', pieceWord: 'slice', piecesWord: 'slices' },
-  { id: 'bento', label: 'Bento Box', emoji: '🍱', containerWord: 'box', pieceWord: 'slot', piecesWord: 'slots' },
+  { id: 'pizza', label: 'Pizza', containerWord: 'pan', pieceWord: 'slice', piecesWord: 'slices' },
+  { id: 'bento', label: 'Bento', containerWord: 'box', pieceWord: 'slot', piecesWord: 'slots' },
 ];
 
 export const PIZZA_TOPPINGS = [
-  { id: 'pepperoni', name: 'Pepperoni', color: '#C9382A', accent: '#E85D4A', unlockStars: 0 },
-  { id: 'mushroom', name: 'Mushroom', color: '#B89B7A', accent: '#E6D5BE', unlockStars: 0 },
-  { id: 'pineapple', name: 'Pineapple', color: '#F2B830', accent: '#FFE07A', unlockStars: 0 },
-  { id: 'olive', name: 'Black Olive', color: '#33302E', accent: '#625C57', unlockStars: 0 },
-  { id: 'cheese', name: 'Extra Cheese', color: '#F5C445', accent: '#FFF0A6', unlockStars: 0 },
-  { id: 'jalapeno', name: 'Jalapeño', color: '#2F8F4E', accent: '#75C98B', unlockStars: 0 },
-  { id: 'basil', name: 'Fresh Basil', color: '#2E7D44', accent: '#5BB872', unlockStars: 0 },
-  { id: 'sausage', name: 'Sausage', color: '#8A4F32', accent: '#B87754', unlockStars: 0 },
-  // Unlockable silly toppings
-  { id: 'meatball', name: 'Mega Meatball', color: '#7A3722', accent: '#A8563B', unlockStars: 5 },
-  { id: 'star', name: 'Gold Stars', color: '#F0AE1D', accent: '#FFF1A8', unlockStars: 12 },
-  { id: 'broccoli', name: 'Crispy Broccoli', color: '#3A8E3D', accent: '#7ACC6B', unlockStars: 20 },
-  { id: 'sprinkles', name: 'Party Sprinkles', color: '#E04F8A', accent: '#48B5E0', unlockStars: 30 },
+  { id: 'pepperoni', name: 'Pepperoni', unlockStars: 0 },
+  { id: 'mushroom', name: 'Mushroom', unlockStars: 0 },
+  { id: 'pineapple', name: 'Pineapple', unlockStars: 0 },
+  { id: 'olive', name: 'Black Olive', unlockStars: 0 },
+  { id: 'cheese', name: 'Extra Cheese', unlockStars: 0 },
+  { id: 'jalapeno', name: 'Jalapeño', unlockStars: 0 },
+  { id: 'basil', name: 'Fresh Basil', unlockStars: 0 },
+  { id: 'sausage', name: 'Sausage', unlockStars: 0 },
+  { id: 'meatball', name: 'Mega Meatball', unlockStars: 5 },
+  { id: 'star', name: 'Gold Stars', unlockStars: 12 },
+  { id: 'broccoli', name: 'Crispy Broccoli', unlockStars: 20 },
+  { id: 'sprinkles', name: 'Party Sprinkles', unlockStars: 30 },
 ];
 
 export const BENTO_FILLINGS = [
-  { id: 'onigiri', name: 'Onigiri', color: '#FFFFFF', accent: '#2E2B29', unlockStars: 0 },
-  { id: 'salmon', name: 'Grilled Salmon', color: '#E87354', accent: '#FBB099', unlockStars: 0 },
-  { id: 'tamago', name: 'Sweet Tamago', color: '#F2C138', accent: '#FFE27A', unlockStars: 0 },
-  { id: 'edamame', name: 'Edamame', color: '#5AA64C', accent: '#9AD67E', unlockStars: 0 },
-  { id: 'tempura', name: 'Shrimp Tempura', color: '#E0973E', accent: '#D94D3D', unlockStars: 0 },
-  { id: 'avocado', name: 'Avocado', color: '#78A842', accent: '#C6DF7E', unlockStars: 0 },
-  { id: 'strawberry', name: 'Strawberry', color: '#D93B4E', accent: '#4D9E52', unlockStars: 0 },
-  { id: 'teriyaki', name: 'Teriyaki Glaze', color: '#874826', accent: '#C27E4E', unlockStars: 0 },
-  // Unlockable silly fillings
-  { id: 'gyoza', name: 'Crispy Gyoza', color: '#DFA65B', accent: '#F7E0B5', unlockStars: 5 },
-  { id: 'starcarrot', name: 'Star Carrots', color: '#EE7B28', accent: '#FFB066', unlockStars: 12 },
-  { id: 'panda', name: 'Panda Rice', color: '#F7F7F7', accent: '#262423', unlockStars: 20 },
-  { id: 'mochi', name: 'Rainbow Mochi', color: '#F29BB5', accent: '#A8E0B9', unlockStars: 30 },
+  { id: 'onigiri', name: 'Onigiri', unlockStars: 0 },
+  { id: 'salmon', name: 'Salmon', unlockStars: 0 },
+  { id: 'tamago', name: 'Tamago', unlockStars: 0 },
+  { id: 'edamame', name: 'Edamame', unlockStars: 0 },
+  { id: 'tempura', name: 'Tempura', unlockStars: 0 },
+  { id: 'avocado', name: 'Avocado', unlockStars: 0 },
+  { id: 'strawberry', name: 'Strawberry', unlockStars: 0 },
+  { id: 'teriyaki', name: 'Teriyaki', unlockStars: 0 },
+  { id: 'gyoza', name: 'Crispy Gyoza', unlockStars: 5 },
+  { id: 'starcarrot', name: 'Star Carrots', unlockStars: 12 },
+  { id: 'panda', name: 'Panda Rice', unlockStars: 20 },
+  { id: 'mochi', name: 'Mochi', unlockStars: 30 },
 ];
 
 export function getIngredientsForDish(dish) {
@@ -184,14 +173,14 @@ export function getUnlockedIngredients(dish, familyStars) {
 }
 
 export const CUSTOMERS = [
-  { id: 'bear', name: 'Barnaby Bear', emoji: '🐻', color: '#B07645', quote: 'Extra hungry today!' },
-  { id: 'fox', name: 'Fiona Fox', emoji: '🦊', color: '#DE6E33', quote: 'Quick as a fox, please!' },
-  { id: 'cat', name: 'Mochi Cat', emoji: '🐱', color: '#E8A54B', quote: 'Purr-fect fractions only!' },
-  { id: 'panda', name: 'Pip Panda', emoji: '🐼', color: '#4A5560', quote: 'Save me the best bite!' },
-  { id: 'dino', name: 'Dexter Dino', emoji: '🦖', color: '#4A9C5D', quote: 'Dino-sized appetite!' },
-  { id: 'owl', name: 'Olive Owl', emoji: '🦉', color: '#8A6345', quote: 'Whooo knows fractions?' },
-  { id: 'bunny', name: 'Biscuit Bunny', emoji: '🐰', color: '#D67A90', quote: 'Hop to it, Chef!' },
-  { id: 'otter', name: 'Ollie Otter', emoji: '🦦', color: '#8C6247', quote: 'Otterly delicious!' },
+  { id: 't1', seat: 'TABLE 01', name: 'Barnaby' },
+  { id: 't2', seat: 'TABLE 02', name: 'Fiona' },
+  { id: 't3', seat: 'COUNTER', name: 'Mochi' },
+  { id: 't4', seat: 'TABLE 04', name: 'Pip' },
+  { id: 't5', seat: 'BOOTH 05', name: 'Dexter' },
+  { id: 't6', seat: 'TO-GO', name: 'Olive' },
+  { id: 't7', seat: 'TABLE 07', name: 'Biscuit' },
+  { id: 't8', seat: 'PATIO', name: 'Ollie' },
 ];
 
 export const DEFAULT_PLAYERS = [
@@ -242,7 +231,6 @@ export function resolvePlayerSettings(player) {
   const overrides = player.overrides || {};
 
   let inputMode = overrides.inputMode || lvl.defaultInput;
-  // Slice builder only supports L1–L5 cleanly (denominators <= 12)
   if (inputMode === 'builder' && !lvl.allowBuilder) {
     inputMode = lvl.defaultInput;
   }

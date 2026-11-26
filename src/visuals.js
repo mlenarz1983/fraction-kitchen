@@ -270,13 +270,12 @@ export function renderSinglePizzaSVG({
     }
 
     return `<svg class="dish-svg pizza-svg" width="${size}" height="${size}" viewBox="0 0 200 200" role="img" aria-label="Pizza with ${filledCount} of ${den} slices">
-      <circle cx="${cx}" cy="${cy}" r="${outerR + 4}" fill="#D6C4AD" opacity="0.45"/>
-      <circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#DF9A4E" stroke="#B66D25" stroke-width="4"/>
-      <circle cx="${cx}" cy="${cy}" r="${sauceR}" fill="#F6E9D2"/>
+      <circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#E6AD58" stroke="#181715" stroke-width="2.6"/>
+      <circle cx="${cx}" cy="${cy}" r="${sauceR}" fill="#F8F4EA" stroke="#181715" stroke-width="1.2"/>
       ${wedgePath}
       ${rays.join('')}
-      <rect x="34" y="81" width="132" height="38" rx="19" fill="#2D1F16" opacity="0.88"/>
-      <text x="100" y="106" text-anchor="middle" fill="#FFE680" font-family="Fredoka, sans-serif" font-size="16" font-weight="700">${den} micro-slices!</text>
+      <rect x="30" y="83" width="140" height="34" rx="2" fill="#141414"/>
+      <text x="100" y="105" text-anchor="middle" fill="#F8F6F0" font-family="'IBM Plex Mono', monospace" font-size="13.5" font-weight="600">${den} SLICES</text>
     </svg>`;
   }
 
@@ -301,16 +300,16 @@ export function renderSinglePizzaSVG({
       pathD = `M ${cx} ${cy} L ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${cheeseR} ${cheeseR} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} Z`;
     }
 
-    const sliceFill = filled ? '#FAD466' : '#F8EFE0';
+    const sliceFill = filled ? '#F7D56B' : '#FAF7F0';
     const sauceRing = filled
       ? (() => {
           if (den === 1) {
-            return `<circle cx="${cx}" cy="${cy}" r="${sauceR}" fill="#D94538"/>`;
+            return `<circle cx="${cx}" cy="${cy}" r="${sauceR}" fill="#CE3D30"/>`;
           }
           const s1 = polar(cx, cy, sauceR, startA);
           const s2 = polar(cx, cy, sauceR, endA);
           const la = endA - startA > Math.PI ? 1 : 0;
-          return `<path d="M ${cx} ${cy} L ${s1.x.toFixed(2)} ${s1.y.toFixed(2)} A ${sauceR} ${sauceR} 0 ${la} 1 ${s2.x.toFixed(2)} ${s2.y.toFixed(2)} Z" fill="#D94538"/>`;
+          return `<path d="M ${cx} ${cy} L ${s1.x.toFixed(2)} ${s1.y.toFixed(2)} A ${sauceR} ${sauceR} 0 ${la} 1 ${s2.x.toFixed(2)} ${s2.y.toFixed(2)} Z" fill="#CE3D30"/>`;
         })()
       : '';
 
@@ -324,7 +323,6 @@ export function renderSinglePizzaSVG({
     </g>`);
 
     if (filled) {
-      // Place 1–2 appetizing toppings depending on slice width
       const scale = den <= 4 ? 1.05 : den <= 8 ? 0.85 : den <= 12 ? 0.68 : 0.52;
       if (den <= 4) {
         const pt1 = polar(cx, cy, 43, midA - 0.17);
@@ -349,41 +347,31 @@ export function renderSinglePizzaSVG({
     if (den > 1) {
       const edge = polar(cx, cy, outerR - 1, startA);
       cutLines.push(
-        `<line x1="${cx}" y1="${cy}" x2="${edge.x.toFixed(1)}" y2="${edge.y.toFixed(1)}" stroke="#9B5624" stroke-width="${den > 12 ? 1.5 : 2.3}" stroke-linecap="round"/>`
+        `<line x1="${cx}" y1="${cy}" x2="${edge.x.toFixed(1)}" y2="${edge.y.toFixed(1)}" stroke="#181715" stroke-width="${den > 12 ? 1.3 : 1.9}" opacity="0.78"/>`
       );
     }
   }
 
-  // Animated re-slicing cut lines when showing common denominator!
   const resliceLines = [];
   if (resliceDen && resliceDen > den && resliceDen <= 36) {
     for (let j = 0; j < resliceDen; j++) {
-      // Skip lines that already exist on original den
       if ((j * den) % resliceDen === 0) continue;
       const a = (j / resliceDen) * Math.PI * 2;
       const edge = polar(cx, cy, outerR + 3, a);
       resliceLines.push(
-        `<line class="reslice-cut-line" x1="${cx}" y1="${cy}" x2="${edge.x.toFixed(1)}" y2="${edge.y.toFixed(1)}" stroke="#D93B2B" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round"/>`
+        `<line class="reslice-cut-line" x1="${cx}" y1="${cy}" x2="${edge.x.toFixed(1)}" y2="${edge.y.toFixed(1)}" stroke="#C83226" stroke-width="2.4" stroke-dasharray="5 4"/>`
       );
     }
   }
 
-  // Crust toasted dots
-  const crustDots = [15, 55, 110, 165, 225, 285, 330].map((deg) => {
-    const p = polar(cx, cy, 83, (deg * Math.PI) / 180);
-    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.2" fill="#B86B22" opacity="0.55"/>`;
-  });
-
   return `<svg class="dish-svg pizza-svg ${interactive ? 'is-interactive' : ''}" width="${size}" height="${size}" viewBox="0 0 200 200" role="img" aria-label="Pizza with ${filledSet ? filledSet.size : filledCount} of ${den} slices">
-    <circle cx="${cx}" cy="${cy + 3}" r="${outerR + 2}" fill="#7C5638" opacity="0.16"/>
-    <circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#E39E50" stroke="#B66B22" stroke-width="3.5"/>
-    <circle cx="${cx}" cy="${cy}" r="${outerR - 6}" fill="none" stroke="#F4BE78" stroke-width="2" opacity="0.65"/>
-    ${crustDots.join('')}
+    <circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#E6AD58" stroke="#181715" stroke-width="2.6"/>
+    <circle cx="${cx}" cy="${cy}" r="${sauceR}" fill="none" stroke="#181715" stroke-width="1" opacity="0.25"/>
     ${sliceElems.join('')}
     ${toppingElems.join('')}
     ${cutLines.join('')}
     ${resliceLines.join('')}
-    <circle cx="${cx}" cy="${cy}" r="3.2" fill="#9B5624"/>
+    <circle cx="${cx}" cy="${cy}" r="2.6" fill="#181715"/>
   </svg>`;
 }
 
@@ -458,13 +446,12 @@ export function renderSingleBentoSVG({
       meshLines.push(`<line x1="${innerX}" y1="${y.toFixed(1)}" x2="${innerX + innerW}" y2="${y.toFixed(1)}" stroke="#8C6239" stroke-width="0.8" opacity="0.45"/>`);
     }
     return `<svg class="dish-svg bento-svg" width="${width}" height="${height}" viewBox="0 0 230 170" role="img" aria-label="Bento box with ${filledCount} of ${den} slots">
-      <rect x="${boxX}" y="${boxY + 4}" width="${boxW}" height="${boxH}" rx="18" fill="#2D1F16" opacity="0.18"/>
-      <rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="18" fill="#593524" stroke="#361E13" stroke-width="3.5"/>
-      <rect x="${innerX}" y="${innerY}" width="${innerW}" height="${innerH}" rx="9" fill="#FAF3E6"/>
-      <rect x="${innerX}" y="${innerY}" width="${fillW.toFixed(1)}" height="${innerH}" rx="6" fill="#C4E2B8"/>
+      <rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="4" fill="#1C1A18" stroke="#141414" stroke-width="2.5"/>
+      <rect x="${innerX}" y="${innerY}" width="${innerW}" height="${innerH}" rx="2" fill="#FAF7F0"/>
+      <rect x="${innerX}" y="${innerY}" width="${fillW.toFixed(1)}" height="${innerH}" rx="1" fill="#DCE9D3"/>
       ${meshLines.join('')}
-      <rect x="44" y="66" width="142" height="38" rx="19" fill="#2D1F16" opacity="0.9"/>
-      <text x="115" y="91" text-anchor="middle" fill="#FFE680" font-family="Fredoka, sans-serif" font-size="16" font-weight="700">${den} tiny slots!</text>
+      <rect x="44" y="68" width="142" height="34" rx="2" fill="#141414"/>
+      <text x="115" y="90" text-anchor="middle" fill="#F8F6F0" font-family="'IBM Plex Mono', monospace" font-size="13.5" font-weight="600">${den} SLOTS</text>
     </svg>`;
   }
 
@@ -490,18 +477,16 @@ export function renderSingleBentoSVG({
         : '';
 
       cells.push(`<g ${interactiveAttrs}>
-        <rect x="${(x + gap / 2).toFixed(1)}" y="${(y + gap / 2).toFixed(1)}" width="${(cellW - gap).toFixed(1)}" height="${(cellH - gap).toFixed(1)}" rx="${den > 12 ? 4 : 7}" fill="${filled ? '#E9F4DE' : '#FBF5EA'}" stroke="${filled ? '#6FA35D' : '#D9CBB6'}" stroke-width="1.6"/>
+        <rect x="${(x + gap / 2).toFixed(1)}" y="${(y + gap / 2).toFixed(1)}" width="${(cellW - gap).toFixed(1)}" height="${(cellH - gap).toFixed(1)}" rx="2" fill="${filled ? '#E7F1DD' : '#FAF7F0'}" stroke="${filled ? '#2F6644' : '#C7C1B5'}" stroke-width="1.4"/>
         ${filled ? renderIngredientGlyph('bento', ingredient, cx, cy, Math.min(1.15, Math.max(0.45, glyphScale))) : ''}
       </g>`);
     }
   }
 
-  // Animated re-slice grid overlay when showing common denominator!
   const resliceLines = [];
   if (resliceDen && resliceDen > den && resliceDen <= 36) {
     const factor = resliceDen / den;
     if (Number.isInteger(factor) && factor > 1) {
-      // Subdivide each existing cell along its longer dimension!
       const splitVertically = cellW >= cellH;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -511,12 +496,12 @@ export function renderSingleBentoSVG({
             if (splitVertically) {
               const lx = x + (k / factor) * cellW;
               resliceLines.push(
-                `<line class="reslice-cut-line" x1="${lx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${(y + cellH).toFixed(1)}" stroke="#D93B2B" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/>`
+                `<line class="reslice-cut-line" x1="${lx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${(y + cellH).toFixed(1)}" stroke="#C83226" stroke-width="2.4" stroke-dasharray="5 4"/>`
               );
             } else {
               const ly = y + (k / factor) * cellH;
               resliceLines.push(
-                `<line class="reslice-cut-line" x1="${x.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${(x + cellW).toFixed(1)}" y2="${ly.toFixed(1)}" stroke="#D93B2B" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/>`
+                `<line class="reslice-cut-line" x1="${x.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${(x + cellW).toFixed(1)}" y2="${ly.toFixed(1)}" stroke="#C83226" stroke-width="2.4" stroke-dasharray="5 4"/>`
               );
             }
           }
@@ -526,10 +511,9 @@ export function renderSingleBentoSVG({
   }
 
   return `<svg class="dish-svg bento-svg ${interactive ? 'is-interactive' : ''}" width="${width}" height="${height}" viewBox="0 0 230 170" role="img" aria-label="Bento box with ${filledSet ? filledSet.size : filledCount} of ${den} slots">
-    <rect x="${boxX}" y="${boxY + 4}" width="${boxW}" height="${boxH}" rx="18" fill="#2D1F16" opacity="0.18"/>
-    <rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="18" fill="#633A27" stroke="#3B2014" stroke-width="3.5"/>
-    <rect x="${boxX + 5}" y="${boxY + 5}" width="${boxW - 10}" height="${boxH - 10}" rx="14" fill="none" stroke="#8C593E" stroke-width="1.5" opacity="0.7"/>
-    <rect x="${innerX - 2}" y="${innerY - 2}" width="${innerW + 4}" height="${innerH + 4}" rx="10" fill="#46281A"/>
+    <rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="4" fill="#1C1A18" stroke="#141414" stroke-width="2.5"/>
+    <rect x="${boxX + 5}" y="${boxY + 5}" width="${boxW - 10}" height="${boxH - 10}" rx="2" fill="none" stroke="#C83226" stroke-width="1.2" opacity="0.65"/>
+    <rect x="${innerX - 2}" y="${innerY - 2}" width="${innerW + 4}" height="${innerH + 4}" rx="2" fill="#2E2A27"/>
     ${cells.join('')}
     ${resliceLines.join('')}
   </svg>`;

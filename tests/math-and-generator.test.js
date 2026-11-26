@@ -96,6 +96,10 @@ test('all 9 levels generate 100 valid, mathematically exact problems each', () =
       assert.ok(equals(prob.rawAnswer, prob.answer), `L${level} rawAnswer must equal answer`);
 
       // Verify arithmetic of terms matches prob.answer
+      if (prob.level === 1) {
+        assert.notEqual(prob.kind, 'identify', 'L01 must not generate trivial slice-counting questions');
+        assert.notEqual(prob.kind, 'build_target', 'L01 must not generate trivial 1-to-1 counting questions');
+      }
       if (prob.kind === 'binary') {
         const a = prob.terms[0].frac;
         const b = prob.terms[1].frac;
@@ -117,6 +121,13 @@ test('all 9 levels generate 100 valid, mathematically exact problems each', () =
       } else if (prob.kind === 'make_whole') {
         const computed = add(prob.givenFrac, prob.answer);
         assert.ok(equals(computed, frac(1, 1)), `L${level} make_whole mismatch`);
+      } else if (prob.kind === 'equiv_build') {
+        assert.ok(prob.cutDen > prob.targetFrac.d, 'L01 equiv_build must cut into strictly more slices than target denominator');
+        assert.ok(equals(prob.rawAnswer, prob.targetFrac), 'L01 equiv_build rawAnswer must equal target');
+      } else if (prob.kind === 'compare_bigger') {
+        const [a, b] = prob.compareOptions;
+        const bigger = a.n * b.d > b.n * a.d ? a : b;
+        assert.ok(equals(bigger, prob.answer), 'L01 compare_bigger answer must be larger fraction');
       }
 
       // Verify 4 unique choices with exactly 1 correct

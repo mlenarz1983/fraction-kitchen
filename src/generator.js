@@ -237,36 +237,184 @@ function buildBinaryWorkSteps(a, op, b, commonDen, rawAns, redAns, dish) {
 }
 
 /**
- * L1: Dough Beginner (2nd grade friendly)
- * - In 'builder' mode: mix of "Build this fraction" (show 3/4, tap 3 of 4) and "Finish 1 whole" (1/4 on pan, tap rest)
- * - In 'choices'/'keypad' mode: mix of "Identify this dish" (visual 3/4 -> answer 3/4) and "Finish 1 whole"
+ * L01: Dough Beginner (2nd grade friendly — real fraction thinking, zero trivial counting!)
+ * Four engaging archetypes:
+ *  1) equiv_build: Serve 1/2 (or 1/3, 2/3, 1/4, 3/4) on a pan cut into MORE slices (4, 6, 8)
+ *  2) make_whole:  Given n/d on the pan, find the complement to finish 1 whole
+ *  3) compare_bigger: Which order gives MORE (e.g. 1/3 vs 1/4) — builds denominator intuition
+ *  4) simple_add:  Small visual same-denominator addition (e.g. 1/4 + 2/4)
  */
 function generateL1(dish, inputMode) {
   const w = pieceWords(dish);
-  const den = pick([2, 3, 4, 4, 6]);
-  const num = randInt(1, den - 1);
-  const given = frac(num, den);
+  const archetypes =
+    inputMode === 'builder'
+      ? ['equiv_build', 'equiv_build', 'make_whole', 'compare_bigger', 'simple_add']
+      : ['make_whole', 'compare_bigger', 'compare_bigger', 'simple_add', 'equiv_choice'];
+  const kind = pick(archetypes);
 
-  const doMakeWhole = Math.random() < 0.5;
+  if (kind === 'equiv_build' || kind === 'equiv_choice') {
+    const specs = [
+      { target: frac(1, 2), cutDen: 4 },
+      { target: frac(1, 2), cutDen: 6 },
+      { target: frac(1, 2), cutDen: 8 },
+      { target: frac(1, 3), cutDen: 6 },
+      { target: frac(2, 3), cutDen: 6 },
+      { target: frac(1, 4), cutDen: 8 },
+      { target: frac(3, 4), cutDen: 8 },
+    ];
+    const { target, cutDen } = pick(specs);
+    const factor = cutDen / target.d;
+    const eqNum = target.n * factor;
+    const eqFrac = frac(eqNum, cutDen);
+    const ans = reduce(target);
 
-  if (doMakeWhole) {
-    const missing = frac(den - num, den);
-    const ans = reduce(missing);
+    if (kind === 'equiv_build') {
+      return {
+        id: `prob-${problemSeq++}`,
+        level: 1,
+        kind: 'equiv_build',
+        dish,
+        targetFrac: target,
+        cutDen,
+        promptText: `Order calls for ${formatPlain(target)} of a ${w.container}, but this ${w.container} is cut into ${cutDen} ${w.pieces}.`,
+        terms: [{ frac: target, op: '' }],
+        commonDen: cutDen,
+        answer: ans,
+        rawAnswer: eqFrac,
+        needsReslice: true,
+        builderConfig: {
+          den: cutDen,
+          maxPans: 1,
+          prefilled: 0,
+          allowDenSwitch: false,
+        },
+        choices: buildChoices(ans, eqFrac, [{ frac: target, op: '' }], 1),
+        workSteps: [
+          {
+            type: 'reslice',
+            title: `Match ${target.d}ths to ${cutDen}ths`,
+            explanation: `Each ${w.piece} of ${formatPlain(target)} splits into ${factor} smaller ${w.pieces}: ${target.n} × ${factor} = ${eqNum} out of ${cutDen} ${w.pieces}.`,
+            conversions: [{ from: target, to: eqFrac, factor }],
+            commonDen: cutDen,
+            leftBefore: target,
+            leftAfter: eqFrac,
+            op: '',
+          },
+          {
+            type: 'identify_step',
+            title: `Serve ${eqNum} of the ${cutDen} ${w.pieces}`,
+            explanation: `${eqNum}/${cutDen} covers the exact same amount as ${formatPlain(target)}.`,
+            target: eqFrac,
+            finalResult: eqFrac,
+          },
+        ],
+        nightmareNote: null,
+      };
+    }
+
+    // equiv_choice: visual eqFrac shown, ask which simpler fraction matches it!
+    return {
+      id: `prob-${problemSeq++}`,
+      level: 1,
+      kind: 'equiv_choice',
+      dish,
+      shownFrac: eqFrac,
+      targetFrac: target,
+      promptText: `This ${w.container} shows ${eqNum}/${cutDen}. Which simpler fraction is the exact same amount?`,
+      terms: [{ frac: eqFrac, op: '' }],
+      commonDen: cutDen,
+      answer: ans,
+      rawAnswer: eqFrac,
+      needsReslice: false,
+      builderConfig: null,
+      choices: buildChoices(ans, target, [{ frac: target, op: '' }], 1),
+      workSteps: [
+        {
+          type: 'reslice',
+          title: `Group every ${factor} ${w.pieces} together`,
+          explanation: `${eqNum}/${cutDen} is cut into ${factor}× as many ${w.pieces} as ${formatPlain(ans)}. Grouping them shows ${eqNum}/${cutDen} = ${formatPlain(ans)}.`,
+          conversions: [{ from: ans, to: eqFrac, factor }],
+          commonDen: cutDen,
+          leftBefore: ans,
+          leftAfter: eqFrac,
+          op: '',
+        },
+      ],
+      nightmareNote: null,
+    };
+  }
+
+  if (kind === 'compare_bigger') {
+    const pairs = [
+      [frac(1, 2), frac(1, 4)],
+      [frac(1, 3), frac(1, 4)],
+      [frac(1, 3), frac(1, 6)],
+      [frac(1, 2), frac(1, 3)],
+      [frac(1, 4), frac(1, 6)],
+      [frac(1, 4), frac(1, 8)],
+      [frac(1, 3), frac(1, 5)],
+      [frac(2, 3), frac(2, 5)],
+      [frac(2, 4), frac(2, 6)],
+    ];
+    const [a, b] = shuffle(pick(pairs));
+    const larger = compare(a, b) > 0 ? a : b;
+    const smaller = compare(a, b) > 0 ? b : a;
+    const ans = reduce(larger);
+
+    return {
+      id: `prob-${problemSeq++}`,
+      level: 1,
+      kind: 'compare_bigger',
+      dish,
+      compareOptions: [a, b],
+      promptText: `Which order gives you MORE ${w.container}?`,
+      terms: [
+        { frac: a, op: '' },
+        { frac: b, op: '' },
+      ],
+      commonDen: lcm(a.d, b.d),
+      answer: ans,
+      rawAnswer: larger,
+      needsReslice: false,
+      builderConfig: null,
+      choices: buildChoices(ans, larger, [{ frac: larger, op: '' }], 1),
+      workSteps: [
+        {
+          type: 'compare_step',
+          title: `Fewer cuts = bigger ${w.pieces}!`,
+          explanation: `Cutting a ${w.container} into ${larger.d} equal ${w.pieces} makes bigger ${w.pieces} than cutting it into ${smaller.d}. So ${formatPlain(larger)} is more than ${formatPlain(smaller)}.`,
+          left: a,
+          right: b,
+          larger,
+          finalResult: ans,
+        },
+      ],
+      nightmareNote: null,
+    };
+  }
+
+  if (kind === 'simple_add') {
+    const den = pick([3, 4, 4, 6]);
+    const aNum = randInt(1, den - 2);
+    const bNum = randInt(1, den - aNum);
+    const a = frac(aNum, den);
+    const b = frac(bNum, den);
+    const rawAns = frac(aNum + bNum, den);
+    const ans = reduce(rawAns);
     const terms = [
-      { frac: frac(den, den), op: '' },
-      { frac: given, op: '-' },
+      { frac: a, op: '' },
+      { frac: b, op: '+' },
     ];
     return {
       id: `prob-${problemSeq++}`,
       level: 1,
-      kind: 'make_whole',
+      kind: 'binary',
       dish,
-      givenFrac: given,
-      promptText: `This ${w.container} has ${formatPlain(given)} ready. How much more to finish 1 whole ${w.container}?`,
-      terms: [{ frac: given, op: '' }],
+      promptText: `Combine both orders onto one ${w.container}:`,
+      terms,
       commonDen: den,
       answer: ans,
-      rawAnswer: missing,
+      rawAnswer: rawAns,
       needsReslice: false,
       builderConfig: {
         den,
@@ -274,67 +422,34 @@ function generateL1(dish, inputMode) {
         prefilled: 0,
         allowDenSwitch: false,
       },
-      choices: buildChoices(ans, missing, terms, 1),
-      workSteps: [
-        {
-          type: 'make_whole_step',
-          title: `Count the empty ${w.pieces}`,
-          explanation: `1 whole ${w.container} has ${den} ${w.pieces}. There ${num === 1 ? 'is' : 'are'} ${num} filled, so ${den} − ${num} = ${den - num} empty ${w.pieces} left!`,
-          given,
-          missing,
-          finalResult: ans,
-        },
-      ],
+      choices: buildChoices(ans, rawAns, terms, 1),
+      workSteps: buildBinaryWorkSteps(a, '+', b, den, rawAns, ans, dish),
       nightmareNote: null,
     };
   }
 
-  // Identify / Build fraction
-  const ans = reduce(given);
-  if (inputMode === 'builder') {
-    return {
-      id: `prob-${problemSeq++}`,
-      level: 1,
-      kind: 'build_target',
-      dish,
-      targetFrac: given,
-      promptText: `Customer ordered ${formatPlain(given)} of a ${w.container}! Tap ${w.pieces} to make it.`,
-      terms: [{ frac: given, op: '' }],
-      commonDen: den,
-      answer: ans,
-      rawAnswer: given,
-      needsReslice: false,
-      builderConfig: {
-        den,
-        maxPans: 1,
-        prefilled: 0,
-        allowDenSwitch: false,
-      },
-      choices: buildChoices(ans, given, [{ frac: given, op: '' }], 1),
-      workSteps: [
-        {
-          type: 'identify_step',
-          title: `Read the two numbers`,
-          explanation: `The bottom number (${den}) is total ${w.pieces} in the ${w.container}. The top number (${num}) is how many ${w.pieces} to top!`,
-          target: given,
-          finalResult: ans,
-        },
-      ],
-      nightmareNote: null,
-    };
-  }
+  // make_whole: complement to 1 whole
+  const den = pick([3, 4, 4, 5, 6, 8]);
+  const num = randInt(1, den - 1);
+  const given = frac(num, den);
+  const missing = frac(den - num, den);
+  const ans = reduce(missing);
+  const terms = [
+    { frac: frac(den, den), op: '' },
+    { frac: given, op: '-' },
+  ];
 
   return {
     id: `prob-${problemSeq++}`,
     level: 1,
-    kind: 'identify',
+    kind: 'make_whole',
     dish,
-    targetFrac: given,
-    promptText: `What fraction of this ${w.container} is topped?`,
+    givenFrac: given,
+    promptText: `There is ${formatPlain(given)} on the ${w.container}. How much more finishes 1 whole?`,
     terms: [{ frac: given, op: '' }],
     commonDen: den,
     answer: ans,
-    rawAnswer: given,
+    rawAnswer: missing,
     needsReslice: false,
     builderConfig: {
       den,
@@ -342,13 +457,14 @@ function generateL1(dish, inputMode) {
       prefilled: 0,
       allowDenSwitch: false,
     },
-    choices: buildChoices(ans, given, [{ frac: given, op: '' }], 1),
+    choices: buildChoices(ans, missing, terms, 1),
     workSteps: [
       {
-        type: 'identify_step',
-        title: `Count topped ${w.pieces} over total ${w.pieces}`,
-        explanation: `There are ${num} topped ${w.pieces} out of ${den} equal ${w.pieces} in all — that's ${num}/${den}${gcd(num, den) > 1 ? ` (which is also ${formatPlain(ans)})` : ''}!`,
-        target: given,
+        type: 'make_whole_step',
+        title: `Find the missing ${w.pieces} to make 1 whole`,
+        explanation: `1 whole ${w.container} has ${den} ${w.pieces}. Subtract the ${num} already filled: ${den} − ${num} = ${den - num} ${w.pieces} left (${den - num}/${den}).`,
+        given,
+        missing,
         finalResult: ans,
       },
     ],
@@ -1119,9 +1235,12 @@ function generateL9(dish) {
     const cDen = lcmMany([d1, d2, d3]);
     const w2 = randInt(1, 2);
     const w1 = w2 + randInt(1, 2);
-    const n1 = randInt(1, d1 - 2);
-    const n2 = randInt(Math.ceil(d2 / 2), d2 - 1);
-    const n3 = randInt(1, d3 - 1);
+    let n1 = randInt(1, d1 - 2);
+    while (gcd(n1, d1) > 1) n1 = randInt(1, d1 - 1);
+    let n2 = randInt(Math.ceil(d2 / 2), d2 - 1);
+    while (gcd(n2, d2) > 1) n2 = randInt(1, d2 - 1);
+    let n3 = randInt(1, d3 - 1);
+    while (gcd(n3, d3) > 1) n3 = randInt(1, d3 - 1);
 
     const f1 = fromMixed(w1, n1, d1);
     const f2 = fromMixed(w2, n2, d2);

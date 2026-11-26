@@ -1,6 +1,6 @@
-# Fraction Kitchen 🍕🍱
+# Fraction Kitchen
 
-A 1–4 player family fractions game designed for tablets and desktops — approachable for a 2nd grader, educational for the whole family, and capable of humbling parents on **L9 · Kitchen Nightmare**.
+A spartan 1–4 player family fractions game styled like a classic kitchen order ticket — approachable for 2nd graders, genuinely educational for everyone watching, and capable of humbling parents on **L09 · Kitchen Nightmare**.
 
 **Play live on GitHub Pages:** https://mlenarz1983.github.io/fraction-kitchen/
 
@@ -8,36 +8,28 @@ A 1–4 player family fractions game designed for tablets and desktops — appro
 
 ## Features
 
-- **Per-Player Dish & Signature Ingredient:** Every chef picks **Pizza** or **Bento Box** and a signature topping/filling (Pepperoni, Mushroom, Pineapple, Onigiri, Salmon, Tamago, Edamame, and more — plus silly unlockables earned in the **Family Star Jar**!).
-- **9 Numbered Difficulty Levels (`L1`–`L9`):** Each player chooses their own level in the same game:
-  - **L1 · Dough Beginner** — Identify fractions & finish 1 whole (2nd grade friendly)
-  - **L2 · Slice Siblings** — Add & subtract matching denominators (≤ 1)
-  - **L3 · Double Decker** — Matching denominators crossing 1 whole
-  - **L4 · Easy Splits** — Friendly denominators where one divides the other
-  - **L5 · Cross-Cut Chef** — Unlike denominators, small common cuts (≤ 12)
-  - **L6 · Master Reducer** — Larger denominators up to 16; simplest form required
-  - **L7 · Mixed-Up Orders** — Mixed numbers with carrying & borrowing
-  - **L8 · Head Chef** — 3-fraction combos & recipe scaling (`×`)
-  - **L9 · Kitchen Nightmare** — Ugly co-prime denominators, 3-term mixed borrowing, and mixed-number division!
-- **Cascading Smart Defaults + `localStorage` Persistence:** Remembers your family roster, levels, dishes, toppings, and Family Stars automatically on your tablet. Picking a level cascades smart defaults for Answer Input (`Tap Slices` / `Multiple Choice` / `Fraction Keypad`), Visual Scaffolding, and Simplification rules — all overridable per chef.
-- **Co-op & Cook-Off Modes:** Default **Co-op Family Kitchen** (shared order board & streak) plus a **Friendly Cook-Off** toggle with level-fair scoring.
-- **Turn-Based & Tablet Split-Screen:** Play pass-and-play (1–4 chefs) or simultaneous 2-player **Split-Screen** side-by-side on a tablet.
-- **Animated Show Work & Cut-to-Match Hints:** Independent toggles for **Show Work** (`On`/`Off`) and **Show Solution** (`After 2 Tries` / `On Demand` / `Off`), featuring animated re-slicing overlays that visually show how `1/2` cuts into `2/4`.
-- **Correctness First, Speed Second:** No harsh timeouts — solving correctly always serves the order, while quick answers earn a **Piping Hot!** speed bonus.
-- **Silent by Design:** Zero sound effects.
+- **Per-Player Dish & Signature Ingredient:** Each chef chooses **Pizza** or **Bento Box** and a signature topping/filling (custom print-ink SVGs, plus bonus unlockables earned in the **Family Star** ledger).
+- **9 Numbered Levels (`L01`–`L09`):** Each chef plays at their own level on their turn:
+  - **L01 · Dough Beginner** — Equivalent cuts (`1/2` on a 6-slice pan), finish 1 whole, bigger-share comparisons (`1/3` vs `1/4`), and simple addition (2nd grade friendly, zero trivial counting)
+  - **L02 · Slice Siblings** — Add & subtract matching slices (≤ 1)
+  - **L03 · Double Decker** — Matching slices crossing 1 whole
+  - **L04 · Easy Splits** — One denominator divides the other
+  - **L05 · Cross-Cut Chef** — Unlike denominators, small common cuts (≤ 12)
+  - **L06 · Master Reducer** — Larger denominators up to 16; simplest form required
+  - **L07 · Mixed-Up Orders** — Mixed numbers with carrying & borrowing
+  - **L08 · Head Chef** — 3-fraction combos & recipe scaling (`×`)
+  - **L09 · Kitchen Nightmare** — Ugly co-prime denominators, 3-term mixed borrowing, and mixed-number division
+- **Cascading Smart Defaults + `localStorage` Persistence:** Remembers your family roster, levels, dishes, ingredients, and Family Stars automatically on your device.
+- **Co-op & Cook-Off Modes:** Default **Co-op** (shared Order Pass & streak) plus a **Cook-Off** toggle with level-fair scoring.
+- **Animated Show Work & Cut-to-Match Hints:** Independent toggles for **Show Work** (`On`/`Off`) and **Show Solution** (`After 2` / `On Demand` / `Off`), both configurable in Setup and live in the top bar.
+- **Correctness First, Speed Second:** No hard countdown timeouts — solving correctly always serves the order, while fast answers earn a **HOT +50** bonus. Silent by design (zero sounds).
 
 ## Running Locally & Testing
 
-Fraction Kitchen is 100% static HTML, CSS, and ES Modules (no build step required):
-
 ```bash
-# Run the exact fraction math & L1–L9 generator test suite (900+ generated problems)
-node --test tests/math-and-generator.test.js
+# Run the exact fraction math, L01–L09 generator (900+ problems), and state test suite
+node --test tests/*.test.js
 
 # Serve locally
 python3 -m http.server 8080
 ```
-
-## Architecture (Future WebRTC Multi-Device Ready)
-
-State transitions in [`src/state.js`](src/state.js) (`createRound`, `submitStationAnswer`, `advanceStation`, `finishRound`) are cleanly separated from DOM rendering in [`src/app.js`](src/app.js), making it straightforward to add a zero-backend PeerJS/WebRTC room-code host mode on GitHub Pages in the future.

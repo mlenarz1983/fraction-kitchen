@@ -1,7 +1,7 @@
 /**
  * Application state, scoring logic, and localStorage persistence.
- * Structured cleanly around explicit state transitions so future
- * WebRTC/multi-device host sync can dispatch the same actions.
+ * Single-stage Turn-Based Kitchen (1–4 chefs), structured cleanly
+ * around explicit state transitions.
  */
 
 import {
@@ -20,10 +20,9 @@ import { evaluateAnswer, formatPlain } from './math.js';
 const STORAGE_KEY = 'fraction_kitchen_v1';
 
 export const DEFAULT_SETTINGS = {
-  mode: 'coop',          // 'coop' | 'cookoff'
-  layout: 'turn',        // 'turn' | 'split'
-  roundOrders: 8,        // 6 | 8 | 12
-  showWork: true,        // true | false
+  mode: 'coop',           // 'coop' | 'cookoff'
+  roundOrders: 8,         // 6 | 8 | 12
+  showWork: true,         // true | false
   showSolution: 'after2', // 'always' | 'after2' | 'off'
 };
 
@@ -45,16 +44,22 @@ export function loadPersistedState() {
           }))
         : structuredClone(DEFAULT_PLAYERS);
 
-    // Ensure at least 1 active player
     if (!players.some((p) => p.active)) {
       players[0].active = true;
     }
 
+    const savedSettings = parsed.settings || {};
     return {
       players,
       settings: {
-        ...DEFAULT_SETTINGS,
-        ...(parsed.settings || {}),
+        mode: savedSettings.mode === 'cookoff' ? 'cookoff' : 'coop',
+        roundOrders: [6, 8, 12].includes(Number(savedSettings.roundOrders))
+          ? Number(savedSettings.roundOrders)
+          : 8,
+        showWork: typeof savedSettings.showWork === 'boolean' ? savedSettings.showWork : true,
+        showSolution: ['always', 'after2', 'off'].includes(savedSettings.showSolution)
+          ? savedSettings.showSolution
+          : 'after2',
       },
       familyStars: Math.max(0, Number(parsed.familyStars) || 0),
       roundsPlayed: Math.max(0, Number(parsed.roundsPlayed) || 0),
@@ -77,13 +82,10 @@ export function savePersistedState(persisted) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
   } catch {
-    // Ignore storage quota / private-mode errors gracefully
+    // Ignore storage errors gracefully
   }
 }
 
-/**
- * Pick a unique unlocked ingredient for a dish that other players aren't already using.
- */
 export function pickDefaultIngredient(dish, players, familyStars, excludePlayerId = null) {
   const unlocked = getUnlockedIngredients(dish, familyStars);
   const used = new Set(
@@ -100,12 +102,13 @@ function randomCustomer(excludeId = null) {
   return pool[Math.floor(Math.random() * pool.length)] || CUSTOMERS[0];
 }
 
-export function createStationForPlayer(player, prevCustomerId = null) {
+export function createStationForPlayer(player, orderNumber = 1, prevCustomerId = null) {
   const resolved = resolvePlayerSettings(player);
   const problem = generateProblem(player.level, player.dish, resolved.inputMode);
   const customer = randomCustomer(prevCustomerId);
 
   return {
+    orderNumber,
     playerId: player.id,
     problem,
     customer,
@@ -115,24 +118,20 @@ export function createStationForPlayer(player, prevCustomerId = null) {
     showWorkOpen: false,
     solutionRevealed: false,
     solved: false,
-    skippedToNext: false,
     feedback: null, // { type: 'success' | 'nudge' | 'error' | 'revealed', title, detail }
     lastAward: null,
-    // Interactive builder state (array of selected slice indices across pan 0 / pan 1)
     selectedSlices: [],
-    // Custom keypad state
     keypad: {
       whole: '',
       num: '',
       den: '',
-      activeField: 'num', // 'whole' | 'num' | 'den'
+      activeField: 'num',
     },
   };
 }
 
 /**
- * Compute warmth / freshness bonus based on elapsed seconds vs level's generous time window.
- * Correctness ALWAYS grants full base points (100); speed only adds bonus!
+ * Correctness ALWAYS grants full base points (100); speed only adds bonus.
  */
 export function getWarmthState(startedAt, levelId, now = Date.now()) {
   const lvl = getLevel(levelId);
@@ -140,23 +139,17 @@ export function getWarmthState(startedAt, levelId, now = Date.now()) {
   const ratio = Math.max(0, 1 - elapsedSec / lvl.warmthSeconds);
 
   if (ratio >= 0.55) {
-    return { tier: 'hot', label: 'Piping Hot!', bonus: 50, pct: Math.round(ratio * 100) };
+    return { tier: 'hot', label: 'HOT', bonus: 50, pct: Math.round(ratio * 100) };
   }
   if (ratio >= 0.2) {
-    return { tier: 'warm', label: 'Warm & Fresh', bonus: 25, pct: Math.round(ratio * 100) };
+    return { tier: 'warm', label: 'WARM', bonus: 25, pct: Math.round(ratio * 100) };
   }
-  return { tier: 'ready', label: 'Freshly Baked', bonus: 10, pct: Math.max(8, Math.round(ratio * 100)) };
+  return { tier: 'ready', label: 'READY', bonus: 10, pct: Math.max(8, Math.round(ratio * 100)) };
 }
 
 export function createRound(persisted) {
   const activePlayers = persisted.players.filter((p) => p.active);
-  const chosenPlayers = activePlayers.length > 0 ? activePlayers : [persisted.players[0]];
-
-  // Split-screen uses 2 players side-by-side; fall back to turn-based if only 1 player active
-  const effectiveLayout =
-    persisted.settings.layout === 'split' && chosenPlayers.length >= 2 ? 'split' : 'turn';
-  const participants =
-    effectiveLayout === 'split' ? chosenPlayers.slice(0, 2) : chosenPlayers.slice(0, 4);
+  const participants = (activePlayers.length > 0 ? activePlayers : [persisted.players[0]]).slice(0, 4);
 
   const scores = {};
   for (const p of participants) {
@@ -171,24 +164,15 @@ export function createRound(persisted) {
     };
   }
 
-  const stations = {};
-  if (effectiveLayout === 'split') {
-    stations.left = createStationForPlayer(participants[0]);
-    stations.right = createStationForPlayer(participants[1], stations.left.customer.id);
-  } else {
-    stations.main = createStationForPlayer(participants[0]);
-  }
-
   return {
     activePlayerIds: participants.map((p) => p.id),
     mode: persisted.settings.mode,
-    layout: effectiveLayout,
     targetOrders: persisted.settings.roundOrders,
     completedOrders: [],
     coopStreak: 0,
     bestCoopStreak: 0,
     turnIndex: 0,
-    stations,
+    station: createStationForPlayer(participants[0], 1),
     scores,
     finished: false,
     starsEarnedThisRound: 0,
@@ -196,11 +180,8 @@ export function createRound(persisted) {
   };
 }
 
-/**
- * Evaluate a player's submitted answer on a given station ('main' | 'left' | 'right').
- */
-export function submitStationAnswer(round, persisted, stationKey, submittedFrac) {
-  const station = round.stations[stationKey];
+export function submitStationAnswer(round, persisted, submittedFrac) {
+  const station = round.station;
   if (!station || station.solved) return null;
 
   const player = persisted.players.find((p) => p.id === station.playerId);
@@ -212,7 +193,6 @@ export function submitStationAnswer(round, persisted, stationKey, submittedFrac)
   if (result.status === 'correct') {
     const now = Date.now();
     const warmth = getWarmthState(station.startedAt, player.level, now);
-    // Speed bonus only applies on first try without revealing answer
     const speedBonus = station.tries === 0 && !station.solutionRevealed ? warmth.bonus : 0;
     const basePoints = station.solutionRevealed ? 40 : 100;
     const totalEarned = basePoints + speedBonus;
@@ -242,6 +222,7 @@ export function submitStationAnswer(round, persisted, stationKey, submittedFrac)
     }
 
     round.completedOrders.push({
+      orderNumber: station.orderNumber,
       playerId: player.id,
       playerName: player.name,
       dish: player.dish,
@@ -254,29 +235,27 @@ export function submitStationAnswer(round, persisted, stationKey, submittedFrac)
     });
 
     const equivNote = result.equivalentHint
-      ? ` Spot on — that's also ${result.equivalentHint}!`
+      ? ` Also equals ${result.equivalentHint}.`
       : '';
 
     station.feedback = {
       type: 'success',
-      title: speedBonus >= 50 ? `Piping Hot! +${totalEarned} pts` : `Order Served! +${totalEarned} pts`,
-      detail: `${station.customer.name} loves your ${player.dish === 'bento' ? 'bento box' : 'pizza'}!${equivNote}`,
+      title: speedBonus >= 50 ? `SERVED HOT  +${totalEarned}` : `ORDER SERVED  +${totalEarned}`,
+      detail: `${station.customer.seat} (${station.customer.name}) cleared.${equivNote}`,
     };
 
     return { outcome: 'correct', award: station.lastAward };
   }
 
   if (result.status === 'needs_simplify') {
-    // Helpful nudge without counting a harsh miss on first simplify reminder
     station.feedback = {
       type: 'nudge',
-      title: 'Right amount — simplify it!',
-      detail: `Your fraction equals the right amount, Chef! Reduce it to simplest form to serve.`,
+      title: 'REDUCE TO SIMPLEST FORM',
+      detail: 'Right value — simplify your fraction to serve.',
     };
     return { outcome: 'needs_simplify' };
   }
 
-  // Wrong answer
   station.tries += 1;
   round.scores[player.id].streak = 0;
   round.coopStreak = 0;
@@ -289,6 +268,7 @@ export function submitStationAnswer(round, persisted, stationKey, submittedFrac)
     station.showWorkOpen = true;
     station.solved = true;
     round.completedOrders.push({
+      orderNumber: station.orderNumber,
       playerId: player.id,
       playerName: player.name,
       dish: player.dish,
@@ -302,58 +282,46 @@ export function submitStationAnswer(round, persisted, stationKey, submittedFrac)
     });
     station.feedback = {
       type: 'revealed',
-      title: `Let's look at how it works!`,
-      detail: `The answer is ${formatPlain(station.problem.answer, { preferMixed: true, reduced: true })}. Check the steps below, then serve the next order!`,
+      title: `SOLUTION: ${formatPlain(station.problem.answer, { preferMixed: true, reduced: true })}`,
+      detail: 'Review the steps below, then move to the next ticket.',
     };
     return { outcome: 'revealed' };
   }
 
-  // Encouraging retry hint
-  let hintTip = 'Double-check your slices and try again!';
+  let hintTip = 'Check your numbers and try again.';
   if (station.problem.needsReslice && !station.reslicedHint && persisted.settings.showWork) {
-    hintTip = 'Tip: Tap "Cut to Match" to see matching slice sizes!';
+    hintTip = 'Use "Cut to Match" to align slice sizes.';
+  } else if (station.problem.kind === 'compare_bigger') {
+    hintTip = 'Remember: more cuts in the same dish means smaller pieces.';
   } else if (station.problem.level === 7) {
-    hintTip = 'Tip: Check if you need to carry or borrow 1 whole!';
+    hintTip = 'Check whether you need to carry or borrow 1 whole.';
   } else if (station.problem.level === 9) {
-    hintTip = 'Kitchen Nightmare strikes! Try Show Work if you want a peek.';
+    hintTip = 'Nightmare ticket. Open Show Work if you want the steps.';
   }
 
   station.feedback = {
     type: 'error',
-    title: 'Not quite yet — give it another try!',
+    title: 'NOT QUITE — TRY AGAIN',
     detail: hintTip,
   };
   return { outcome: 'wrong' };
 }
 
-/**
- * Advance a station to the next order (or finish the round if targetOrders reached).
- */
-export function advanceStation(round, persisted, stationKey) {
+export function advanceTurn(round, persisted) {
   if (round.completedOrders.length >= round.targetOrders) {
     return finishRound(round, persisted);
   }
 
-  const prevCustomerId = round.stations[stationKey]?.customer?.id || null;
-
-  if (round.layout === 'turn') {
-    round.turnIndex = (round.turnIndex + 1) % round.activePlayerIds.length;
-    const nextPlayerId = round.activePlayerIds[round.turnIndex];
-    const nextPlayer = persisted.players.find((p) => p.id === nextPlayerId);
-    round.stations.main = createStationForPlayer(nextPlayer, prevCustomerId);
-  } else {
-    // Split-screen: same player gets a fresh order at their station!
-    const playerId = round.stations[stationKey].playerId;
-    const player = persisted.players.find((p) => p.id === playerId);
-    round.stations[stationKey] = createStationForPlayer(player, prevCustomerId);
-  }
+  const prevCustomerId = round.station?.customer?.id || null;
+  const nextOrderNumber = round.completedOrders.length + 1;
+  round.turnIndex = (round.turnIndex + 1) % round.activePlayerIds.length;
+  const nextPlayerId = round.activePlayerIds[round.turnIndex];
+  const nextPlayer = persisted.players.find((p) => p.id === nextPlayerId);
+  round.station = createStationForPlayer(nextPlayer, nextOrderNumber, prevCustomerId);
 
   return { finished: false };
 }
 
-/**
- * Finalize a completed round, award Family Stars, and detect newly unlocked toppings/fillings!
- */
 export function finishRound(round, persisted) {
   if (round.finished) return { finished: true };
   round.finished = true;
@@ -387,9 +355,6 @@ export function finishRound(round, persisted) {
   return { finished: true, stars, newlyUnlocked };
 }
 
-/**
- * Build upbeat family awards for the end-of-round summary.
- */
 export function computeRoundAwards(round, persisted) {
   const players = round.activePlayerIds.map((id) => ({
     player: persisted.players.find((p) => p.id === id),
@@ -399,37 +364,34 @@ export function computeRoundAwards(round, persisted) {
   const awards = [];
   if (players.length === 0) return awards;
 
-  // Accuracy Star
   const bestAcc = [...players].sort((a, b) => b.stats.firstTry - a.stats.firstTry)[0];
   if (bestAcc && bestAcc.stats.firstTry > 0) {
     awards.push({
-      icon: '🎯',
+      tag: 'ACCURACY',
       title: 'Precision Chef',
       winner: bestAcc.player.name,
-      detail: `${bestAcc.stats.firstTry} first-try order${bestAcc.stats.firstTry === 1 ? '' : 's'}`,
+      detail: `${bestAcc.stats.firstTry} first-try ticket${bestAcc.stats.firstTry === 1 ? '' : 's'}`,
     });
   }
 
-  // Hot & Fresh Speed Star
   const fastest = [...players].sort((a, b) => b.stats.hotBonuses - a.stats.hotBonuses)[0];
   if (fastest && fastest.stats.hotBonuses > 0) {
     awards.push({
-      icon: '🔥',
-      title: 'Piping Hot Whisk',
+      tag: 'SPEED',
+      title: 'Fastest Pass',
       winner: fastest.player.name,
-      detail: `${fastest.stats.hotBonuses} piping-hot bonuse${fastest.stats.hotBonuses === 1 ? '' : 's'}`,
+      detail: `${fastest.stats.hotBonuses} hot bonus${fastest.stats.hotBonuses === 1 ? '' : 'es'}`,
     });
   }
 
-  // Bravest Level
   const highestLvl = [...players].sort((a, b) => b.player.level - a.player.level)[0];
   if (highestLvl && players.length > 1) {
     const lvl = getLevel(highestLvl.player.level);
     awards.push({
-      icon: '👨‍🍳',
-      title: 'Boldest Kitchen',
+      tag: 'DIFFICULTY',
+      title: 'Hardest Menu',
       winner: highestLvl.player.name,
-      detail: `Tackled ${lvl.code} · ${lvl.name}`,
+      detail: `${lvl.code} · ${lvl.name}`,
     });
   }
 

@@ -1,7 +1,7 @@
 /**
- * Main Fraction Kitchen application controller:
- * Lobby (cascading preferences + saved roster), Turn-Based & Split-Screen Kitchen,
- * live Show Work / Show Solution controls, and Round Summary celebration.
+ * Fraction Kitchen — Kitchen Order Ticket Edition
+ * Single-stage Turn-Based family game (1–4 chefs), zero UI emojis,
+ * spartan editorial layout with cascading per-player preferences.
  */
 
 import {
@@ -17,7 +17,7 @@ import { renderAnswerInputHTML } from './input.js';
 import { formatFractionHTML, frac, parseKeypadEntry } from './math.js';
 import { renderShowWorkPanelHTML } from './showWork.js';
 import {
-  advanceStation,
+  advanceTurn,
   computeRoundAwards,
   createRound,
   getWarmthState,
@@ -37,7 +37,7 @@ const appEl = document.getElementById('app');
 let persisted = loadPersistedState();
 let view = 'lobby'; // 'lobby' | 'play' | 'summary'
 let round = null;
-let expandedCustomizeIds = new Set();
+let expandedChefId = null; // Expand one chef's topping + overrides drawer at a time to keep lobby crisp
 let warmthTimerId = null;
 
 function getPlayer(id) {
@@ -72,139 +72,101 @@ function renderLobbyHTML() {
   const nextUnlock = nextUnlockInfo(persisted.familyStars);
   const { settings } = persisted;
 
-  const playerCards = persisted.players
-    .map((player) => renderPlayerSetupCardHTML(player))
-    .join('');
-
-  const splitEligible = activePlayers.length >= 2;
-  const splitNote =
-    settings.layout === 'split'
-      ? splitEligible
-        ? `<p class="setting-hint">Left station: <strong>${escapeHTML(activePlayers[0].name)}</strong> · Right station: <strong>${escapeHTML(activePlayers[1].name)}</strong>${activePlayers.length > 2 ? ' (first 2 active chefs play simultaneously)' : ''}</p>`
-        : `<p class="setting-hint setting-hint-warn">Select at least 2 chefs above to enable Split-Screen (falls back to Turn-Based with 1 chef).</p>`
-      : '';
+  const chefRows = persisted.players.map((p) => renderChefRowHTML(p)).join('');
 
   return `
     <div class="screen screen-lobby">
-      <header class="hero-header">
-        <div class="brand-block">
-          <div class="brand-mark" aria-hidden="true">🍕🍱</div>
-          <div>
-            <h1 class="brand-title">Fraction Kitchen</h1>
-            <p class="brand-sub">Pizza &amp; Bento fraction cooking for 2nd graders to brave parents</p>
-          </div>
+      <header class="masthead">
+        <div class="masthead-left">
+          <span class="mono-kicker">FAMILY EDITION · LEVELS L01–L09</span>
+          <h1 class="masthead-title">Fraction Kitchen</h1>
         </div>
-        <div class="star-jar-pill" title="Earn Family Stars together to unlock silly toppings and fillings!">
-          <span class="star-jar-icon">★</span>
-          <div class="star-jar-meta">
-            <strong>${persisted.familyStars} Family Star${persisted.familyStars === 1 ? '' : 's'}</strong>
-            <span>${nextUnlock ? `${nextUnlock.remaining}★ to unlock ${nextUnlock.items.map((i) => i.name).join(' & ')}` : 'All silly ingredients unlocked!'}</span>
+        <div class="masthead-right">
+          <div class="star-ledger">
+            <span class="mono-label">FAMILY STARS</span>
+            <strong class="star-count">${persisted.familyStars}</strong>
           </div>
+          <span class="star-unlock-note">
+            ${nextUnlock ? `${nextUnlock.remaining} more to unlock ${nextUnlock.items.map((i) => i.name).join(' & ')}` : 'All bonus ingredients unlocked'}
+          </span>
         </div>
       </header>
 
-      <main class="lobby-grid">
-        <section class="panel panel-roster" aria-labelledby="heading-roster">
-          <div class="panel-head">
+      <main class="lobby-body">
+        <section class="section-block" aria-labelledby="heading-roster">
+          <div class="section-head">
             <div>
-              <h2 id="heading-roster">1. Choose Your Chefs</h2>
-              <p class="panel-desc">Saved automatically on this device. Pick a level &amp; dish — defaults cascade below!</p>
+              <h2 id="heading-roster">Chefs</h2>
+              <p class="section-sub">Saved automatically on this device. Each chef sets their own level and dish.</p>
             </div>
             ${
               persisted.players.length < 6
-                ? `<button type="button" class="btn btn-soft btn-sm" data-action="add-player" id="btn-add-player">+ Add Chef</button>`
+                ? `<button type="button" class="btn btn-outline btn-sm" data-action="add-player" id="btn-add-player">+ Add Chef</button>`
                 : ''
             }
           </div>
 
-          <div class="roster-list">
-            ${playerCards}
+          <div class="roster-table">
+            ${chefRows}
           </div>
         </section>
 
-        <section class="panel panel-settings" aria-labelledby="heading-settings">
-          <div class="panel-head">
+        <section class="section-block rules-block" aria-labelledby="heading-rules">
+          <div class="section-head">
             <div>
-              <h2 id="heading-settings">2. Kitchen Rules</h2>
-              <p class="panel-desc">Co-op by default so everyone wins together.</p>
+              <h2 id="heading-rules">Service Rules</h2>
+              <p class="section-sub">Turn-based on one screen so everyone sees each other's orders.</p>
             </div>
           </div>
 
-          <div class="settings-stack">
-            <div class="setting-group">
-              <span class="setting-label">Game Mode</span>
-              <div class="seg-control">
-                <button type="button" class="seg-btn ${settings.mode === 'coop' ? 'is-active' : ''}" data-action="set-setting" data-key="mode" data-val="coop">
-                  🤝 Co-op Family Kitchen
-                </button>
-                <button type="button" class="seg-btn ${settings.mode === 'cookoff' ? 'is-active' : ''}" data-action="set-setting" data-key="mode" data-val="cookoff">
-                  🏆 Friendly Cook-Off
-                </button>
+          <div class="rules-grid">
+            <div class="rule-item">
+              <span class="mono-label">MODE</span>
+              <div class="seg-bar">
+                <button type="button" class="seg-btn ${settings.mode === 'coop' ? 'is-active' : ''}" data-action="set-setting" data-key="mode" data-val="coop">Co-op</button>
+                <button type="button" class="seg-btn ${settings.mode === 'cookoff' ? 'is-active' : ''}" data-action="set-setting" data-key="mode" data-val="cookoff">Cook-Off</button>
               </div>
-              <p class="setting-hint">
-                ${
-                  settings.mode === 'coop'
-                    ? 'Everyone contributes dishes to one shared Family Serving Counter & Star Jar.'
-                    : 'Fair scoring: every level earns the same base points so kids and parents compete head-to-head!'
-                }
-              </p>
+              <span class="rule-note">${settings.mode === 'coop' ? 'Shared family order rail & streak.' : 'Level-fair scoring across all tiers.'}</span>
             </div>
 
-            <div class="setting-group">
-              <span class="setting-label">Tablet Layout</span>
-              <div class="seg-control">
-                <button type="button" class="seg-btn ${settings.layout === 'turn' ? 'is-active' : ''}" data-action="set-setting" data-key="layout" data-val="turn">
-                  🔄 Turn-Based (1–4P)
-                </button>
-                <button type="button" class="seg-btn ${settings.layout === 'split' ? 'is-active' : ''}" data-action="set-setting" data-key="layout" data-val="split">
-                  ⚡ Split-Screen (2P)
-                </button>
-              </div>
-              ${splitNote}
-            </div>
-
-            <div class="setting-group">
-              <span class="setting-label">Orders Per Round</span>
-              <div class="seg-control seg-three">
+            <div class="rule-item">
+              <span class="mono-label">TICKETS PER ROUND</span>
+              <div class="seg-bar seg-3">
                 ${[6, 8, 12]
                   .map(
-                    (n) => `<button type="button" class="seg-btn ${settings.roundOrders === n ? 'is-active' : ''}" data-action="set-setting" data-key="roundOrders" data-val="${n}">${n} Orders</button>`
+                    (n) => `<button type="button" class="seg-btn ${settings.roundOrders === n ? 'is-active' : ''}" data-action="set-setting" data-key="roundOrders" data-val="${n}">${n}</button>`
                   )
                   .join('')}
               </div>
+              <span class="rule-note">Short 5–10 minute family rounds.</span>
             </div>
 
-            <div class="setting-group">
-              <span class="setting-label">Show Work (Cut-to-Match Hint &amp; Steps)</span>
-              <div class="seg-control">
-                <button type="button" class="seg-btn ${settings.showWork ? 'is-active' : ''}" data-action="set-setting" data-key="showWork" data-val="true">
-                  📖 On
-                </button>
-                <button type="button" class="seg-btn ${!settings.showWork ? 'is-active' : ''}" data-action="set-setting" data-key="showWork" data-val="false">
-                  Off
-                </button>
+            <div class="rule-item">
+              <span class="mono-label">SHOW WORK</span>
+              <div class="seg-bar">
+                <button type="button" class="seg-btn ${settings.showWork ? 'is-active' : ''}" data-action="set-setting" data-key="showWork" data-val="true">On</button>
+                <button type="button" class="seg-btn ${!settings.showWork ? 'is-active' : ''}" data-action="set-setting" data-key="showWork" data-val="false">Off</button>
               </div>
+              <span class="rule-note">Cut-to-Match hints &amp; step worksheet.</span>
             </div>
 
-            <div class="setting-group">
-              <span class="setting-label">Show Solution</span>
-              <div class="seg-control seg-three">
-                <button type="button" class="seg-btn ${settings.showSolution === 'after2' ? 'is-active' : ''}" data-action="set-setting" data-key="showSolution" data-val="after2">
-                  After 2 Tries
-                </button>
-                <button type="button" class="seg-btn ${settings.showSolution === 'always' ? 'is-active' : ''}" data-action="set-setting" data-key="showSolution" data-val="always">
-                  On Demand
-                </button>
-                <button type="button" class="seg-btn ${settings.showSolution === 'off' ? 'is-active' : ''}" data-action="set-setting" data-key="showSolution" data-val="off">
-                  Off
-                </button>
+            <div class="rule-item">
+              <span class="mono-label">SHOW SOLUTION</span>
+              <div class="seg-bar seg-3">
+                <button type="button" class="seg-btn ${settings.showSolution === 'after2' ? 'is-active' : ''}" data-action="set-setting" data-key="showSolution" data-val="after2">After 2</button>
+                <button type="button" class="seg-btn ${settings.showSolution === 'always' ? 'is-active' : ''}" data-action="set-setting" data-key="showSolution" data-val="always">On Demand</button>
+                <button type="button" class="seg-btn ${settings.showSolution === 'off' ? 'is-active' : ''}" data-action="set-setting" data-key="showSolution" data-val="off">Off</button>
               </div>
+              <span class="rule-note">Controls when final answer reveals.</span>
             </div>
           </div>
 
-          <div class="start-cta-box">
-            <button type="button" class="btn btn-primary btn-xl" data-action="start-round" id="btn-start-cooking">
-              Start Cooking! (${activePlayers.length} Chef${activePlayers.length === 1 ? '' : 's'})
+          <div class="start-bar">
+            <div class="start-summary mono-label">
+              ${activePlayers.length} CHEF${activePlayers.length === 1 ? '' : 'S'} READY · ${settings.mode === 'coop' ? 'CO-OP' : 'COOK-OFF'} · ${settings.roundOrders} TICKETS
+            </div>
+            <button type="button" class="btn btn-primary btn-lg" data-action="start-round" id="btn-start-cooking">
+              Start Service →
             </button>
           </div>
         </section>
@@ -212,11 +174,13 @@ function renderLobbyHTML() {
     </div>`;
 }
 
-function renderPlayerSetupCardHTML(player) {
+function renderChefRowHTML(player) {
   const resolved = resolvePlayerSettings(player);
   const lvl = resolved.levelObj;
+  const ing = getIngredient(player.dish, player.ingredient);
   const ingredients = getIngredientsForDish(player.dish);
-  const isCustomOpen = expandedCustomizeIds.has(player.id);
+  const isOpen = expandedChefId === player.id && player.active;
+  const activeCount = persisted.players.filter((p) => p.active).length;
   const inputLabel = INPUT_MODES.find((m) => m.id === resolved.inputMode)?.short || 'Choices';
 
   const levelOptions = LEVELS.map(
@@ -231,25 +195,23 @@ function renderPlayerSetupCardHTML(player) {
       return `
         <button
           type="button"
-          class="ing-chip ${selected ? 'is-selected' : ''} ${locked ? 'is-locked' : ''}"
+          class="ing-btn ${selected ? 'is-selected' : ''} ${locked ? 'is-locked' : ''}"
           data-action="set-player-ingredient"
           data-player="${player.id}"
           data-ingredient="${item.id}"
           title="${locked ? `Unlock at ${item.unlockStars} Family Stars` : item.name}"
           ${locked ? 'disabled' : ''}
         >
-          ${renderIngredientBadgeSVG(player.dish, item.id, 28)}
-          <span class="ing-chip-name">${locked ? `${item.unlockStars}★` : item.name}</span>
+          ${renderIngredientBadgeSVG(player.dish, item.id, 24)}
+          <span>${locked ? `${item.unlockStars}★` : item.name}</span>
         </button>`;
     })
     .join('');
 
-  const activeCount = persisted.players.filter((p) => p.active).length;
-
   return `
-    <article class="chef-card ${player.active ? 'is-active' : 'is-inactive'}" data-player-card="${player.id}">
-      <div class="chef-card-top">
-        <label class="chef-active-toggle">
+    <div class="chef-row-block ${player.active ? 'is-active' : 'is-inactive'}" data-player-card="${player.id}">
+      <div class="chef-row-main">
+        <label class="check-wrap" title="Include in this round">
           <input
             type="checkbox"
             data-action="toggle-player-active"
@@ -257,16 +219,12 @@ function renderPlayerSetupCardHTML(player) {
             ${player.active ? 'checked' : ''}
             ${player.active && activeCount <= 1 ? 'disabled' : ''}
           />
-          <span class="chef-check-box" aria-hidden="true">✓</span>
+          <span class="check-box" aria-hidden="true">✓</span>
         </label>
-
-        <div class="chef-avatar-badge">
-          ${renderIngredientBadgeSVG(player.dish, player.ingredient, 34)}
-        </div>
 
         <input
           type="text"
-          class="chef-name-input"
+          class="chef-name-field"
           value="${escapeHTML(player.name)}"
           maxlength="16"
           aria-label="Chef name"
@@ -274,101 +232,86 @@ function renderPlayerSetupCardHTML(player) {
           data-player="${player.id}"
         />
 
-        <span class="level-code-pill" style="background:${lvl.accent}">${lvl.code}</span>
+        ${
+          player.active
+            ? `
+          <div class="chef-level-cell">
+            <select class="level-select" id="lvl-${player.id}" data-action="set-player-level" data-player="${player.id}" aria-label="Difficulty level for ${escapeHTML(player.name)}">
+              ${levelOptions}
+            </select>
+            <span class="level-tagline">${lvl.tagline}</span>
+          </div>
+
+          <div class="seg-bar seg-mini chef-dish-cell">
+            ${DISH_TYPES.map(
+              (d) => `<button type="button" class="seg-btn ${player.dish === d.id ? 'is-active' : ''}" data-action="set-player-dish" data-player="${player.id}" data-dish="${d.id}">${d.label}</button>`
+            ).join('')}
+          </div>
+
+          <button type="button" class="chef-ing-trigger ${isOpen ? 'is-open' : ''}" data-action="toggle-customize" data-player="${player.id}" title="Change topping &amp; options">
+            ${renderIngredientBadgeSVG(player.dish, player.ingredient, 24)}
+            <span class="chef-ing-meta">
+              <strong>${ing.name}</strong>
+              <span>${inputLabel}${resolved.hasOverrides ? ' · Custom' : ''}</span>
+            </span>
+            <span class="caret">${isOpen ? '−' : '+'}</span>
+          </button>`
+            : `<span class="chef-off-label">Sitting out — check box to play</span>`
+        }
 
         ${
           persisted.players.length > 2
-            ? `<button type="button" class="btn-icon-subtle" data-action="remove-player" data-player="${player.id}" title="Remove chef" aria-label="Remove ${escapeHTML(player.name)}">✕</button>`
-            : ''
+            ? `<button type="button" class="btn-remove" data-action="remove-player" data-player="${player.id}" title="Remove chef" aria-label="Remove ${escapeHTML(player.name)}">×</button>`
+            : `<span class="remove-spacer"></span>`
         }
       </div>
 
       ${
-        player.active
+        isOpen
           ? `
-        <div class="chef-card-body">
-          <!-- Step 1: Level (drives cascading defaults) -->
-          <div class="chef-row">
-            <label class="chef-field-label" for="lvl-${player.id}">Level</label>
-            <div class="chef-level-wrap">
-              <select class="chef-select" id="lvl-${player.id}" data-action="set-player-level" data-player="${player.id}">
-                ${levelOptions}
-              </select>
-              <span class="chef-level-tagline">${lvl.tagline}</span>
-            </div>
+        <div class="chef-drawer">
+          <div class="drawer-section">
+            <span class="mono-label">${player.dish === 'bento' ? 'SIGNATURE FILLING' : 'SIGNATURE TOPPING'}</span>
+            <div class="ing-grid">${ingredientButtons}</div>
           </div>
 
-          <!-- Step 2: Dish style (per-person Pizza vs Bento Box) -->
-          <div class="chef-row">
-            <span class="chef-field-label">Dish</span>
-            <div class="seg-control seg-compact">
-              ${DISH_TYPES.map(
-                (d) => `
-                  <button type="button" class="seg-btn ${player.dish === d.id ? 'is-active' : ''}" data-action="set-player-dish" data-player="${player.id}" data-dish="${d.id}">
-                    ${d.emoji} ${d.label}
-                  </button>`
-              ).join('')}
+          <div class="drawer-overrides">
+            <div class="override-col">
+              <span class="mono-label">ANSWER INPUT</span>
+              <div class="seg-bar seg-3 seg-mini">
+                ${INPUT_MODES.map((m) => {
+                  const disabled = m.id === 'builder' && !lvl.allowBuilder;
+                  return `<button type="button" class="seg-btn ${resolved.inputMode === m.id ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="inputMode" data-oval="${m.id}" ${disabled ? 'disabled title="Tap Slices is available for L01–L05"' : ''}>${m.short}</button>`;
+                }).join('')}
+              </div>
             </div>
-          </div>
 
-          <!-- Step 3: Signature Topping / Filling (cascades from Dish) -->
-          <div class="chef-row chef-row-stack">
-            <span class="chef-field-label">${player.dish === 'bento' ? 'Signature Filling' : 'Signature Topping'}</span>
-            <div class="ing-strip">
-              ${ingredientButtons}
+            <div class="override-col">
+              <span class="mono-label">VISUAL DISH</span>
+              <div class="seg-bar seg-mini">
+                <button type="button" class="seg-btn ${resolved.showVisuals ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="showVisuals" data-oval="true">Show</button>
+                <button type="button" class="seg-btn ${!resolved.showVisuals ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="showVisuals" data-oval="false">Numbers</button>
+              </div>
             </div>
-          </div>
 
-          <!-- Step 4: Smart Default Summary + Optional Overrides Drawer -->
-          <div class="chef-defaults-bar">
-            <span class="defaults-summary">
-              ${inputLabel} · ${resolved.showVisuals ? 'Visual Dish' : 'Numbers First'} · ${resolved.requireSimplified ? 'Must Simplify' : 'Equiv OK'}
-              ${resolved.hasOverrides ? ' <em>(custom)</em>' : ''}
-            </span>
-            <button type="button" class="btn-link" data-action="toggle-customize" data-player="${player.id}">
-              ${isCustomOpen ? 'Hide options ▴' : 'Customize ▾'}
-            </button>
+            <div class="override-col">
+              <span class="mono-label">SIMPLIFY</span>
+              <div class="seg-bar seg-mini">
+                <button type="button" class="seg-btn ${!resolved.requireSimplified ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="requireSimplified" data-oval="false">Equiv OK</button>
+                <button type="button" class="seg-btn ${resolved.requireSimplified ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="requireSimplified" data-oval="true">Strict</button>
+              </div>
+            </div>
           </div>
 
           ${
-            isCustomOpen
-              ? `
-            <div class="chef-customize-panel">
-              <div class="custom-opt">
-                <span class="custom-opt-label">Answer Input</span>
-                <div class="seg-control seg-compact seg-three">
-                  ${INPUT_MODES.map((m) => {
-                    const disabled = m.id === 'builder' && !lvl.allowBuilder;
-                    return `<button type="button" class="seg-btn ${resolved.inputMode === m.id ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="inputMode" data-oval="${m.id}" ${disabled ? 'disabled title="Tap Slices is available for L1–L5"' : ''}>${m.short}</button>`;
-                  }).join('')}
-                </div>
-              </div>
-              <div class="custom-opt">
-                <span class="custom-opt-label">Dish Visuals</span>
-                <div class="seg-control seg-compact">
-                  <button type="button" class="seg-btn ${resolved.showVisuals ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="showVisuals" data-oval="true">Show Dish</button>
-                  <button type="button" class="seg-btn ${!resolved.showVisuals ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="showVisuals" data-oval="false">Numbers Only</button>
-                </div>
-              </div>
-              <div class="custom-opt">
-                <span class="custom-opt-label">Simplification</span>
-                <div class="seg-control seg-compact">
-                  <button type="button" class="seg-btn ${!resolved.requireSimplified ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="requireSimplified" data-oval="false">Accept Equiv</button>
-                  <button type="button" class="seg-btn ${resolved.requireSimplified ? 'is-active' : ''}" data-action="set-override" data-player="${player.id}" data-okey="requireSimplified" data-oval="true">Must Simplify</button>
-                </div>
-              </div>
-              ${
-                resolved.hasOverrides
-                  ? `<button type="button" class="btn-link btn-reset-defaults" data-action="reset-overrides" data-player="${player.id}">Reset to ${lvl.code} smart defaults</button>`
-                  : ''
-              }
-            </div>`
+            resolved.hasOverrides
+              ? `<button type="button" class="btn-text-link" data-action="reset-overrides" data-player="${player.id}">Reset to ${lvl.code} defaults</button>`
               : ''
           }
         </div>`
-          : `<p class="chef-resting-note">Sitting this round out — check the box to join!</p>`
+          : ''
       }
-    </article>`;
+    </div>`;
 }
 
 /* ===========================
@@ -377,81 +320,7 @@ function renderPlayerSetupCardHTML(player) {
 
 function renderPlayHTML() {
   const { settings } = persisted;
-  const doneCount = round.completedOrders.length;
-  const pct = Math.min(100, Math.round((doneCount / round.targetOrders) * 100));
-  const isSplit = round.layout === 'split';
-
-  const scorePills =
-    round.mode === 'cookoff'
-      ? round.activePlayerIds
-          .map((id) => {
-            const p = getPlayer(id);
-            const sc = round.scores[id];
-            return `<span class="hud-score-pill">${renderIngredientBadgeSVG(p.dish, p.ingredient, 20)} <strong>${escapeHTML(p.name)}</strong> ${sc.points}</span>`;
-          })
-          .join('')
-      : `<span class="hud-coop-pill">🤝 Team Streak: <strong>${round.coopStreak}</strong></span>`;
-
-  const counterDishes =
-    round.completedOrders.length > 0
-      ? round.completedOrders.map((o) => renderCounterDishHTML(o)).join('')
-      : `<span class="counter-empty">Served pizzas &amp; bento boxes appear here!</span>`;
-
-  const solLabel =
-    settings.showSolution === 'after2'
-      ? 'Sol: After 2'
-      : settings.showSolution === 'always'
-        ? 'Sol: On'
-        : 'Sol: Off';
-
-  const stationsHTML = isSplit
-    ? `<div class="split-arena">
-        ${renderStationHTML('left', true)}
-        ${renderStationHTML('right', true)}
-      </div>`
-    : `<div class="turn-arena">
-        ${renderStationHTML('main', false)}
-      </div>`;
-
-  return `
-    <div class="screen screen-play ${isSplit ? 'layout-split' : 'layout-turn'}">
-      <header class="kitchen-hud">
-        <div class="hud-left">
-          <button type="button" class="btn btn-soft btn-sm" data-action="go-lobby" id="btn-back-lobby">← Setup</button>
-          <div class="hud-progress-wrap">
-            <div class="hud-progress-meta">
-              <span>Orders Served: <strong>${doneCount} / ${round.targetOrders}</strong></span>
-              ${scorePills}
-            </div>
-            <div class="hud-progress-bar">
-              <div class="hud-progress-fill" style="width:${pct}%"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="hud-toggles">
-          <button type="button" class="hud-toggle-pill ${settings.showWork ? 'is-on' : ''}" data-action="live-toggle-work" title="Toggle Show Work & Cut-to-Match hints">
-            📖 Work: ${settings.showWork ? 'On' : 'Off'}
-          </button>
-          <button type="button" class="hud-toggle-pill ${settings.showSolution !== 'off' ? 'is-on' : ''}" data-action="live-cycle-solution" title="Cycle Show Solution setting">
-            💡 ${solLabel}
-          </button>
-        </div>
-      </header>
-
-      <section class="serving-counter" aria-label="Serving counter">
-        <span class="counter-label">Serving Counter</span>
-        <div class="counter-tray">${counterDishes}</div>
-      </section>
-
-      <main class="kitchen-stage">
-        ${stationsHTML}
-      </main>
-    </div>`;
-}
-
-function renderStationHTML(stationKey, compact) {
-  const station = round.stations[stationKey];
+  const station = round.station;
   const player = getPlayer(station.playerId);
   const resolved = resolvePlayerSettings(player);
   const lvl = resolved.levelObj;
@@ -459,153 +328,230 @@ function renderStationHTML(stationKey, compact) {
   const warmth = getWarmthState(station.startedAt, player.level);
   const { problem } = station;
 
-  const isNightmare = player.level === 9;
-  const dishSize = compact ? 92 : problem.terms.length >= 3 ? 104 : 132;
-  const showVisualStage = resolved.showVisuals || station.reslicedHint || problem.kind === 'identify';
+  const doneCount = round.completedOrders.length;
+  const pct = Math.min(100, Math.round((doneCount / round.targetOrders) * 100));
+  const ticketNum = String(station.orderNumber).padStart(2, '0');
+  const totalNum = String(round.targetOrders).padStart(2, '0');
+
+  const scoreStrip =
+    round.mode === 'cookoff'
+      ? round.activePlayerIds
+          .map((id) => {
+            const p = getPlayer(id);
+            const sc = round.scores[id];
+            const isCur = id === player.id;
+            return `<span class="hud-stat ${isCur ? 'is-current' : ''}">${escapeHTML(p.name)} <strong>${sc.points}</strong></span>`;
+          })
+          .join('')
+      : `<span class="hud-stat">STREAK <strong>${round.coopStreak}</strong></span>`;
+
+  const solLabel =
+    settings.showSolution === 'after2'
+      ? 'AFTER 2'
+      : settings.showSolution === 'always'
+        ? 'ON'
+        : 'OFF';
+
+  const counterDishes =
+    round.completedOrders.length > 0
+      ? round.completedOrders.map((o) => renderCounterDishHTML(o)).join('')
+      : `<span class="rail-empty">Completed orders appear on the pass</span>`;
+
+  const showVisualStage =
+    resolved.showVisuals ||
+    station.reslicedHint ||
+    problem.kind === 'equiv_choice' ||
+    (problem.kind === 'compare_bigger' && station.solved);
 
   const expressionHTML = renderProblemStageHTML({
     problem,
     player,
+    station,
     showVisualStage,
-    reslicedHint: station.reslicedHint,
-    dishSize,
-    compact,
   });
 
   const helperButtons = [];
-  if (persisted.settings.showWork && !station.solved) {
+  if (settings.showWork && !station.solved) {
     if (problem.needsReslice) {
       helperButtons.push(`
-        <button type="button" class="btn btn-helper ${station.reslicedHint ? 'is-active' : ''}" data-action="toggle-reslice" data-station="${stationKey}" id="btn-reslice-${stationKey}">
-          ✂️ ${station.reslicedHint ? 'Slices Cut to Match!' : 'Cut to Match'}
+        <button type="button" class="btn btn-outline btn-sm ${station.reslicedHint ? 'is-toggled' : ''}" data-action="toggle-reslice" id="btn-reslice">
+          ${station.reslicedHint ? 'Cut Lines: On' : 'Cut to Match'}
         </button>`);
     }
     helperButtons.push(`
-      <button type="button" class="btn btn-helper ${station.showWorkOpen ? 'is-active' : ''}" data-action="toggle-work" data-station="${stationKey}" id="btn-work-${stationKey}">
-        📖 ${station.showWorkOpen ? 'Hide Work' : 'Show Work'}
+      <button type="button" class="btn btn-outline btn-sm ${station.showWorkOpen ? 'is-toggled' : ''}" data-action="toggle-work" id="btn-work">
+        ${station.showWorkOpen ? 'Hide Work' : 'Show Work'}
       </button>`);
-  } else if (persisted.settings.showWork && station.solved) {
+  } else if (settings.showWork && station.solved) {
     helperButtons.push(`
-      <button type="button" class="btn btn-helper ${station.showWorkOpen ? 'is-active' : ''}" data-action="toggle-work" data-station="${stationKey}">
-        📖 ${station.showWorkOpen ? 'Hide Walkthrough' : 'See How It Worked'}
+      <button type="button" class="btn btn-outline btn-sm ${station.showWorkOpen ? 'is-toggled' : ''}" data-action="toggle-work" id="btn-work">
+        ${station.showWorkOpen ? 'Hide Steps' : 'Show Steps'}
       </button>`);
   }
 
   const feedbackHTML = station.feedback
-    ? `<div class="feedback-banner feedback-${station.feedback.type}" role="status">
+    ? `<div class="stamp-banner stamp-${station.feedback.type}" role="status">
         <strong>${escapeHTML(station.feedback.title)}</strong>
         <span>${escapeHTML(station.feedback.detail)}</span>
       </div>`
     : '';
 
   return `
-    <section class="station-card ${isNightmare ? 'is-nightmare' : ''} ${station.solved ? 'is-solved' : ''}" data-station-card="${stationKey}">
-      <div class="station-header">
-        <div class="station-chef-info">
-          <span class="station-ing-icon">${renderIngredientBadgeSVG(player.dish, player.ingredient, compact ? 30 : 38)}</span>
-          <div>
-            <div class="station-chef-name-row">
-              <h2 class="station-chef-name">${escapeHTML(player.name)}'s Turn</h2>
-              <span class="level-code-pill" style="background:${lvl.accent}">${lvl.code} · ${lvl.name}</span>
+    <div class="screen screen-play">
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <button type="button" class="btn btn-outline btn-sm" data-action="go-lobby" id="btn-back-lobby">← Setup</button>
+          <span class="top-progress-text mono-label">TICKET ${ticketNum} / ${totalNum}</span>
+          <div class="top-progress-track" aria-hidden="true">
+            <div class="top-progress-fill" style="width:${pct}%"></div>
+          </div>
+          <div class="hud-stats">${scoreStrip}</div>
+        </div>
+
+        <div class="top-bar-right">
+          <button type="button" class="hud-switch ${settings.showWork ? 'is-on' : ''}" data-action="live-toggle-work">
+            WORK: ${settings.showWork ? 'ON' : 'OFF'}
+          </button>
+          <button type="button" class="hud-switch ${settings.showSolution !== 'off' ? 'is-on' : ''}" data-action="live-cycle-solution">
+            SOL: ${solLabel}
+          </button>
+        </div>
+      </header>
+
+      <section class="order-rail" aria-label="Completed orders">
+        <span class="mono-label rail-title">PASS</span>
+        <div class="rail-items">${counterDishes}</div>
+      </section>
+
+      <main class="ticket-stage">
+        <article class="order-ticket ${player.level === 9 ? 'is-nightmare' : ''} ${station.solved ? 'is-solved' : ''}" id="active-ticket">
+          <div class="ticket-meta-bar">
+            <div class="ticket-chef-block">
+              ${renderIngredientBadgeSVG(player.dish, player.ingredient, 34)}
+              <div>
+                <div class="ticket-chef-line">
+                  <h1 class="ticket-chef-name">${escapeHTML(player.name)}</h1>
+                  <span class="level-stamp ${player.level === 9 ? 'is-nightmare' : ''}">${lvl.code} · ${lvl.name.toUpperCase()}</span>
+                </div>
+                <div class="ticket-sub-line mono-label">
+                  ${station.customer.seat} (${station.customer.name.toUpperCase()}) · ${player.dish.toUpperCase()} · ${ing.name.toUpperCase()}
+                </div>
+              </div>
             </div>
-            <div class="station-chef-sub">${player.dish === 'bento' ? '🍱 Bento Station' : '🍕 Pizza Oven'} · ${ing.name}</div>
+
+            <div class="warmth-meter warmth-${warmth.tier}" id="warmth-meter">
+              <div class="warmth-top">
+                <span class="warmth-label">${station.solved ? 'SERVED' : `${warmth.label} +${warmth.bonus}`}</span>
+              </div>
+              <div class="warmth-track">
+                <div class="warmth-fill" style="width:${station.solved ? 100 : warmth.pct}%"></div>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div class="warmth-badge warmth-${warmth.tier}" data-warmth-station="${stationKey}">
-          <span class="warmth-label">${station.solved ? 'Served!' : `${warmth.label} (+${warmth.bonus})`}</span>
-          <div class="warmth-bar-track">
-            <div class="warmth-bar-fill" style="width:${station.solved ? 100 : warmth.pct}%"></div>
+          <div class="ticket-body">
+            <p class="ticket-prompt">${escapeHTML(problem.promptText)}</p>
+
+            <div class="problem-stage">
+              ${expressionHTML}
+            </div>
+
+            ${
+              helperButtons.length > 0
+                ? `<div class="helper-row">${helperButtons.join('')}</div>`
+                : ''
+            }
           </div>
-        </div>
-      </div>
 
-      <div class="order-ticket">
-        <div class="customer-row">
-          <span class="customer-avatar" aria-hidden="true">${station.customer.emoji}</span>
-          <div class="customer-speech">
-            <span class="customer-name">${station.customer.name}</span>
-            <p class="order-prompt">${escapeHTML(problem.promptText)}</p>
+          ${feedbackHTML}
+
+          ${renderShowWorkPanelHTML({ station, player, settings })}
+
+          <div class="ticket-input-zone">
+            ${renderAnswerInputHTML({ station, player, resolved })}
           </div>
-        </div>
-
-        <div class="problem-stage ${compact ? 'is-compact' : ''}">
-          ${expressionHTML}
-        </div>
-
-        ${
-          helperButtons.length > 0
-            ? `<div class="helper-bar">${helperButtons.join('')}</div>`
-            : ''
-        }
-      </div>
-
-      ${feedbackHTML}
-
-      ${renderShowWorkPanelHTML({
-        station,
-        player,
-        settings: persisted.settings,
-        stationKey,
-        compact,
-      })}
-
-      <div class="station-input-area">
-        ${renderAnswerInputHTML({
-          station,
-          player,
-          resolved,
-          stationKey,
-          compact,
-        })}
-      </div>
-    </section>`;
+        </article>
+      </main>
+    </div>`;
 }
 
-function renderProblemStageHTML({
-  problem,
-  player,
-  showVisualStage,
-  reslicedHint,
-  dishSize,
-  compact,
-}) {
+function renderProblemStageHTML({ problem, player, station, showVisualStage }) {
   const dish = player.dish;
   const ingredient = player.ingredient;
+  const dishSize = problem.terms.length >= 3 ? 112 : 144;
 
-  // L1 Identify: show ONLY the visual dish (no fraction number!)
-  if (problem.kind === 'identify') {
+  // L01 Equivalent Cut Build: show target fraction card + optional resliced preview when hint is on
+  if (problem.kind === 'equiv_build') {
+    const preview = station.reslicedHint
+      ? `<div class="expr-term">
+          ${renderDishFractionHTML(problem.targetFrac, {
+            dish,
+            ingredient,
+            resliceDen: problem.cutDen,
+            size: dishSize,
+          })}
+        </div>`
+      : '';
+    return `
+      <div class="expr-row">
+        <div class="expr-order-box">
+          <span class="mono-label">ORDER</span>
+          ${formatFractionHTML(problem.targetFrac, { preferMixed: false, size: 'xl' })}
+        </div>
+        ${preview}
+      </div>`;
+  }
+
+  // L01 Equivalent Choice: show visual dish cut into eqNum/cutDen
+  if (problem.kind === 'equiv_choice') {
     return `
       <div class="expr-row">
         <div class="expr-term">
-          ${renderDishFractionHTML(problem.targetFrac, { dish, ingredient, size: dishSize + 24 })}
+          ${renderDishFractionHTML(problem.shownFrac, { dish, ingredient, size: dishSize + 18 })}
+          <div class="expr-frac-caption">
+            ${formatFractionHTML(problem.shownFrac, { preferMixed: false, size: 'lg' })}
+          </div>
         </div>
+        <span class="expr-op">=</span>
+        <span class="expr-mystery">?</span>
       </div>`;
   }
 
-  // L1 Build Target (in Tap Slices builder mode): show crisp target fraction card
-  if (problem.kind === 'build_target') {
+  // L01 Compare Bigger: show fractions cleanly before answer, reveal visual dishes side-by-side after answering!
+  if (problem.kind === 'compare_bigger') {
+    const [a, b] = problem.compareOptions;
+    if (station.solved) {
+      return `
+        <div class="expr-row">
+          <div class="expr-term">
+            ${renderDishFractionHTML(a, { dish, ingredient, size: dishSize })}
+            <div class="expr-frac-caption">${formatFractionHTML(a, { preferMixed: false, size: 'lg' })}</div>
+          </div>
+          <span class="expr-vs mono-label">VS</span>
+          <div class="expr-term">
+            ${renderDishFractionHTML(b, { dish, ingredient, size: dishSize })}
+            <div class="expr-frac-caption">${formatFractionHTML(b, { preferMixed: false, size: 'lg' })}</div>
+          </div>
+        </div>`;
+    }
     return `
-      <div class="expr-row">
-        <div class="expr-target-pill">
-          <span class="expr-target-label">Order:</span>
-          ${formatFractionHTML(problem.targetFrac, { preferMixed: false, size: 'xl' })}
-        </div>
+      <div class="expr-row expr-compare-prompt">
+        <span class="mono-label">PICK THE LARGER SHARE BELOW</span>
       </div>`;
   }
 
-  // L1 Make Whole: show partially filled dish + "?" = 1 whole
+  // L01 Make Whole
   if (problem.kind === 'make_whole') {
     return `
       <div class="expr-row">
         <div class="expr-term">
-          ${renderDishFractionHTML(problem.givenFrac, { dish, ingredient, size: dishSize + 10 })}
+          ${renderDishFractionHTML(problem.givenFrac, { dish, ingredient, size: dishSize })}
           <div class="expr-frac-caption">${formatFractionHTML(problem.givenFrac, { preferMixed: false, size: 'lg' })}</div>
         </div>
         <span class="expr-op">+</span>
         <span class="expr-mystery">?</span>
         <span class="expr-op">=</span>
-        <span class="expr-whole-goal">1 whole</span>
+        <span class="expr-whole-goal">1 WHOLE</span>
       </div>`;
   }
 
@@ -616,23 +562,26 @@ function renderProblemStageHTML({
       : '';
 
     const canResliceThis =
-      reslicedHint && problem.commonDen && term.frac.d !== problem.commonDen && term.frac.d < problem.commonDen;
+      station.reslicedHint &&
+      problem.commonDen &&
+      term.frac.d !== problem.commonDen &&
+      term.frac.d < problem.commonDen;
 
-    const scaledNum = canResliceThis ? term.frac.n * (problem.commonDen / term.frac.d) : null;
-    const scaledFrac = canResliceThis ? frac(scaledNum, problem.commonDen) : null;
+    const scaledFrac = canResliceThis
+      ? frac(term.frac.n * (problem.commonDen / term.frac.d), problem.commonDen)
+      : null;
 
-    // For multiplication/division or L8/L9 when visuals are off, keep expression sleek and numeric
     const showTermDish =
       showVisualStage &&
       problem.kind !== 'scale' &&
       problem.kind !== 'divide' &&
-      (problem.level <= 7 || reslicedHint);
+      (problem.level <= 7 || station.reslicedHint);
 
     const visualHTML = showTermDish
       ? renderDishFractionHTML(term.frac, {
           dish,
           ingredient,
-          resliceDen: reslicedHint ? problem.commonDen : null,
+          resliceDen: station.reslicedHint ? problem.commonDen : null,
           size: dishSize,
         })
       : '';
@@ -644,10 +593,10 @@ function renderProblemStageHTML({
 
     return `
       ${opHTML}
-      <div class="expr-term ${canResliceThis ? 'is-resliced' : ''}">
+      <div class="expr-term">
         ${visualHTML}
         <div class="expr-frac-caption">
-          ${formatFractionHTML(term.frac, { preferMixed: true, size: compact ? 'md' : 'lg' })}
+          ${formatFractionHTML(term.frac, { preferMixed: true, size: 'lg' })}
           ${convertedTag}
         </div>
       </div>`;
@@ -662,7 +611,7 @@ function renderProblemStageHTML({
 }
 
 /* ===========================
-   RENDERING: SUMMARY
+   RENDERING: SUMMARY RECEIPT
    =========================== */
 
 function renderSummaryHTML() {
@@ -676,14 +625,14 @@ function renderSummaryHTML() {
 
   const unlocksHTML =
     round.newlyUnlocked.length > 0
-      ? `<div class="unlock-celebration">
-          <h3>🎉 New Silly Ingredients Unlocked!</h3>
+      ? `<div class="unlock-box">
+          <span class="mono-label">NEW INGREDIENTS UNLOCKED</span>
           <div class="unlock-list">
             ${round.newlyUnlocked
               .map(
                 (item) => `
-                <div class="unlock-card">
-                  ${renderIngredientBadgeSVG(item.dish, item.id, 46)}
+                <div class="unlock-item">
+                  ${renderIngredientBadgeSVG(item.dish, item.id, 34)}
                   <div>
                     <strong>${item.name}</strong>
                     <span>${item.dish === 'bento' ? 'Bento Filling' : 'Pizza Topping'}</span>
@@ -697,43 +646,44 @@ function renderSummaryHTML() {
 
   return `
     <div class="screen screen-summary">
-      <div class="summary-card">
-        <div class="summary-hero">
-          <div class="summary-stars-burst">
-            ${'★'.repeat(round.starsEarnedThisRound)}
-          </div>
-          <h1>${round.mode === 'coop' ? 'Family Kitchen Victory!' : 'Cook-Off Complete!'}</h1>
-          <p class="summary-sub">
-            ${round.completedOrders.length} orders served · ${firstTryTotal} first-try bullseyes · +${round.starsEarnedThisRound} Family Stars! (Total: ${persisted.familyStars}★)
+      <div class="receipt-card">
+        <div class="receipt-head">
+          <span class="mono-label">SERVICE COMPLETE · +${round.starsEarnedThisRound} FAMILY STARS (TOTAL ${persisted.familyStars})</span>
+          <h1>${round.mode === 'coop' ? 'Kitchen Cleared' : 'Cook-Off Final Check'}</h1>
+          <p class="receipt-sub">
+            ${round.completedOrders.length} tickets served · ${firstTryTotal} first-try accuracy
           </p>
         </div>
 
         ${unlocksHTML}
 
-        <div class="summary-section">
-          <h2>Completed Dishes</h2>
-          <div class="summary-counter-gallery">
+        <div class="receipt-section">
+          <span class="mono-label">COMPLETED ORDERS</span>
+          <div class="receipt-gallery">
             ${round.completedOrders.map((o) => renderCounterDishHTML(o)).join('')}
           </div>
         </div>
 
-        <div class="summary-section">
-          <h2>${round.mode === 'coop' ? `Team Contributions (${totalPoints} pts together!)` : 'Cook-Off Leaderboard (Level-Fair Scoring)'}</h2>
-          <div class="summary-scores-grid">
+        <div class="receipt-section">
+          <div class="receipt-sec-head">
+            <span class="mono-label">${round.mode === 'coop' ? 'TEAM LEDGER' : 'STANDINGS (LEVEL-FAIR)'}</span>
+            <span class="mono-label">TOTAL ${totalPoints} PTS</span>
+          </div>
+          <div class="ledger-rows">
             ${sortedPlayers
               .map(({ player, stats }, idx) => {
                 const lvl = getLevel(player.level);
                 return `
-                  <div class="summary-player-row ${round.mode === 'cookoff' && idx === 0 ? 'is-leader' : ''}">
-                    <div class="summary-player-left">
-                      ${round.mode === 'cookoff' ? `<span class="rank-pill">#${idx + 1}</span>` : ''}
-                      ${renderIngredientBadgeSVG(player.dish, player.ingredient, 34)}
+                  <div class="ledger-row ${round.mode === 'cookoff' && idx === 0 ? 'is-top' : ''}">
+                    <div class="ledger-left">
+                      ${round.mode === 'cookoff' ? `<span class="rank-num">#${idx + 1}</span>` : ''}
+                      ${renderIngredientBadgeSVG(player.dish, player.ingredient, 28)}
                       <div>
                         <strong>${escapeHTML(player.name)}</strong>
-                        <span class="summary-player-meta">${lvl.code} · ${lvl.name} · ${stats.solved} served · ${stats.firstTry} first-try</span>
+                        <span class="ledger-meta">${lvl.code} ${lvl.name} · ${stats.solved} served · ${stats.firstTry} first-try</span>
                       </div>
                     </div>
-                    <span class="summary-points">${stats.points} pts</span>
+                    <span class="ledger-pts">${stats.points}</span>
                   </div>`;
               })
               .join('')}
@@ -742,17 +692,16 @@ function renderSummaryHTML() {
 
         ${
           awards.length > 0
-            ? `<div class="summary-section">
-                <h2>Kitchen Awards</h2>
-                <div class="awards-grid">
+            ? `<div class="receipt-section">
+                <span class="mono-label">NOTES</span>
+                <div class="awards-row">
                   ${awards
                     .map(
                       (a) => `
-                    <div class="award-card">
-                      <span class="award-icon">${a.icon}</span>
-                      <strong>${a.title}</strong>
-                      <span class="award-winner">${escapeHTML(a.winner)}</span>
-                      <span class="award-detail">${a.detail}</span>
+                    <div class="award-box">
+                      <span class="mono-label">${a.tag}</span>
+                      <strong>${escapeHTML(a.winner)}</strong>
+                      <span>${a.title} — ${a.detail}</span>
                     </div>`
                     )
                     .join('')}
@@ -761,9 +710,9 @@ function renderSummaryHTML() {
             : ''
         }
 
-        <div class="summary-actions">
-          <button type="button" class="btn btn-soft btn-lg" data-action="go-lobby">Back to Setup</button>
-          <button type="button" class="btn btn-primary btn-lg" data-action="start-round" id="btn-play-again">Cook Another Round!</button>
+        <div class="receipt-actions">
+          <button type="button" class="btn btn-outline btn-lg" data-action="go-lobby">Edit Setup</button>
+          <button type="button" class="btn btn-primary btn-lg" data-action="start-round" id="btn-play-again">New Service →</button>
         </div>
       </div>
     </div>`;
@@ -789,19 +738,16 @@ function render() {
 function startWarmthTicker() {
   if (warmthTimerId) return;
   warmthTimerId = window.setInterval(() => {
-    if (view !== 'play' || !round) return;
-    for (const [stationKey, station] of Object.entries(round.stations)) {
-      if (station.solved) continue;
-      const el = document.querySelector(`[data-warmth-station="${stationKey}"]`);
-      if (!el) continue;
-      const player = getPlayer(station.playerId);
-      const w = getWarmthState(station.startedAt, player.level);
-      el.className = `warmth-badge warmth-${w.tier}`;
-      const labelEl = el.querySelector('.warmth-label');
-      const fillEl = el.querySelector('.warmth-bar-fill');
-      if (labelEl) labelEl.textContent = `${w.label} (+${w.bonus})`;
-      if (fillEl) fillEl.style.width = `${w.pct}%`;
-    }
+    if (view !== 'play' || !round || !round.station || round.station.solved) return;
+    const el = document.getElementById('warmth-meter');
+    if (!el) return;
+    const player = getPlayer(round.station.playerId);
+    const w = getWarmthState(round.station.startedAt, player.level);
+    el.className = `warmth-meter warmth-${w.tier}`;
+    const labelEl = el.querySelector('.warmth-label');
+    const fillEl = el.querySelector('.warmth-fill');
+    if (labelEl) labelEl.textContent = `${w.label} +${w.bonus}`;
+    if (fillEl) fillEl.style.width = `${w.pct}%`;
   }, 500);
 }
 
@@ -813,11 +759,11 @@ function stopWarmthTicker() {
 }
 
 /* ===========================
-   EVENT DELEGATION
+   EVENTS & KEYBOARD
    =========================== */
 
-function triggerStationShake(stationKey) {
-  const card = document.querySelector(`[data-station-card="${stationKey}"]`);
+function triggerTicketShake() {
+  const card = document.getElementById('active-ticket');
   if (!card) return;
   card.classList.remove('shake-anim');
   void card.offsetWidth;
@@ -849,16 +795,11 @@ function handleKeypadBackspace(station) {
 appEl.addEventListener('click', (e) => {
   // Interactive SVG slice / slot click
   const pieceEl = e.target.closest('[data-slice-idx]');
-  if (pieceEl && view === 'play' && round) {
-    const panWrap = pieceEl.closest('[data-builder-station]');
-    if (!panWrap) return;
-    const stationKey = panWrap.dataset.builderStation;
-    const station = round.stations[stationKey];
-    if (!station || station.solved) return;
+  if (pieceEl && view === 'play' && round?.station && !round.station.solved) {
     const idx = Number(pieceEl.dataset.sliceIdx);
-    const pos = station.selectedSlices.indexOf(idx);
-    if (pos >= 0) station.selectedSlices.splice(pos, 1);
-    else station.selectedSlices.push(idx);
+    const pos = round.station.selectedSlices.indexOf(idx);
+    if (pos >= 0) round.station.selectedSlices.splice(pos, 1);
+    else round.station.selectedSlices.push(idx);
     render();
     return;
   }
@@ -867,7 +808,7 @@ appEl.addEventListener('click', (e) => {
   if (!target) return;
   const action = target.dataset.action;
 
-  // --- LOBBY ACTIONS ---
+  // --- LOBBY ---
   if (action === 'add-player') {
     const nextIdx = persisted.players.length + 1;
     const dish = nextIdx % 2 === 0 ? 'bento' : 'pizza';
@@ -889,6 +830,7 @@ appEl.addEventListener('click', (e) => {
   if (action === 'remove-player') {
     const id = target.dataset.player;
     persisted.players = persisted.players.filter((p) => p.id !== id);
+    if (expandedChefId === id) expandedChefId = null;
     if (!persisted.players.some((p) => p.active) && persisted.players.length > 0) {
       persisted.players[0].active = true;
     }
@@ -902,7 +844,6 @@ appEl.addEventListener('click', (e) => {
     const dish = target.dataset.dish;
     if (player && player.dish !== dish) {
       player.dish = dish;
-      // Cascade smart unique default ingredient for the new dish!
       player.ingredient = pickDefaultIngredient(dish, persisted.players, persisted.familyStars, player.id);
       savePersistedState(persisted);
       render();
@@ -922,8 +863,7 @@ appEl.addEventListener('click', (e) => {
 
   if (action === 'toggle-customize') {
     const id = target.dataset.player;
-    if (expandedCustomizeIds.has(id)) expandedCustomizeIds.delete(id);
-    else expandedCustomizeIds.add(id);
+    expandedChefId = expandedChefId === id ? null : id;
     render();
     return;
   }
@@ -977,13 +917,11 @@ appEl.addEventListener('click', (e) => {
     return;
   }
 
-  // --- LIVE KITCHEN TOGGLES ---
+  // --- LIVE TOGGLES ---
   if (action === 'live-toggle-work') {
     persisted.settings.showWork = !persisted.settings.showWork;
-    if (!persisted.settings.showWork && round) {
-      for (const st of Object.values(round.stations)) {
-        st.showWorkOpen = false;
-      }
+    if (!persisted.settings.showWork && round?.station) {
+      round.station.showWorkOpen = false;
     }
     savePersistedState(persisted);
     render();
@@ -999,11 +937,9 @@ appEl.addEventListener('click', (e) => {
     return;
   }
 
-  // --- STATION ACTIONS ---
-  if (!round) return;
-  const stationKey = target.dataset.station;
-  const station = stationKey ? round.stations[stationKey] : null;
-  if (!station) return;
+  // --- TICKET ACTIONS ---
+  if (!round?.station) return;
+  const station = round.station;
 
   if (action === 'toggle-reslice') {
     station.reslicedHint = !station.reslicedHint;
@@ -1027,14 +963,24 @@ appEl.addEventListener('click', (e) => {
     return;
   }
 
+  if (action === 'pick-compare') {
+    const idx = Number(target.dataset.compareIdx);
+    const chosen = station.problem.compareOptions?.[idx];
+    if (!chosen) return;
+    const res = submitStationAnswer(round, persisted, chosen);
+    render();
+    if (res && res.outcome === 'wrong') triggerTicketShake();
+    return;
+  }
+
   if (action === 'pick-choice') {
     const idx = Number(target.dataset.choiceIdx);
     const choice = station.problem.choices[idx];
     if (!choice) return;
-    const res = submitStationAnswer(round, persisted, stationKey, choice.frac);
+    const res = submitStationAnswer(round, persisted, choice.frac);
     render();
     if (res && (res.outcome === 'wrong' || res.outcome === 'needs_simplify')) {
-      triggerStationShake(stationKey);
+      triggerTicketShake();
     }
     return;
   }
@@ -1049,10 +995,10 @@ appEl.addEventListener('click', (e) => {
     const den = station.problem.builderConfig.den;
     const count = station.selectedSlices.length;
     if (count <= 0) return;
-    const res = submitStationAnswer(round, persisted, stationKey, frac(count, den));
+    const res = submitStationAnswer(round, persisted, frac(count, den));
     render();
     if (res && (res.outcome === 'wrong' || res.outcome === 'needs_simplify')) {
-      triggerStationShake(stationKey);
+      triggerTicketShake();
     }
     return;
   }
@@ -1093,24 +1039,21 @@ appEl.addEventListener('click', (e) => {
   if (action === 'kp-submit') {
     const parsed = parseKeypadEntry(station.keypad);
     if (!parsed || parsed.frac.n <= 0) return;
-    const res = submitStationAnswer(round, persisted, stationKey, parsed.frac);
+    const res = submitStationAnswer(round, persisted, parsed.frac);
     render();
     if (res && (res.outcome === 'wrong' || res.outcome === 'needs_simplify')) {
-      triggerStationShake(stationKey);
+      triggerTicketShake();
     }
     return;
   }
 
   if (action === 'next-order') {
-    const out = advanceStation(round, persisted, stationKey);
-    if (out.finished) {
-      view = 'summary';
-    }
+    const out = advanceTurn(round, persisted);
+    if (out.finished) view = 'summary';
     render();
   }
 });
 
-// Change events (checkboxes & level dropdowns)
 appEl.addEventListener('change', (e) => {
   const target = e.target;
   const action = target.dataset.action;
@@ -1120,6 +1063,7 @@ appEl.addEventListener('change', (e) => {
     const player = getPlayer(target.dataset.player);
     if (player) {
       player.active = target.checked;
+      if (!player.active && expandedChefId === player.id) expandedChefId = null;
       savePersistedState(persisted);
       render();
     }
@@ -1130,7 +1074,6 @@ appEl.addEventListener('change', (e) => {
     const player = getPlayer(target.dataset.player);
     if (player) {
       player.level = Number(target.value);
-      // Cascade cleanly: clear overrides when picking a new level so smart defaults take effect!
       player.overrides = {};
       savePersistedState(persisted);
       render();
@@ -1138,7 +1081,6 @@ appEl.addEventListener('change', (e) => {
   }
 });
 
-// Live inline name editing without losing input focus!
 appEl.addEventListener('input', (e) => {
   const target = e.target;
   if (target.dataset.action === 'rename-player') {
@@ -1150,29 +1092,27 @@ appEl.addEventListener('input', (e) => {
   }
 });
 
-// Keyboard accessibility for Turn-Based mode (desktop/laptop play!)
 window.addEventListener('keydown', (e) => {
-  if (view !== 'play' || !round || round.layout !== 'turn') return;
+  if (view !== 'play' || !round?.station) return;
   if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
     return;
   }
 
-  const station = round.stations.main;
-  if (!station) return;
+  const station = round.station;
   const player = getPlayer(station.playerId);
   const resolved = resolvePlayerSettings(player);
 
   if (station.solved) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      const out = advanceStation(round, persisted, 'main');
+      const out = advanceTurn(round, persisted);
       if (out.finished) view = 'summary';
       render();
     }
     return;
   }
 
-  if (resolved.inputMode !== 'keypad') return;
+  if (resolved.inputMode !== 'keypad' || station.problem.kind === 'compare_bigger') return;
 
   if (/^[0-9]$/.test(e.key)) {
     e.preventDefault();
@@ -1190,13 +1130,12 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     const parsed = parseKeypadEntry(station.keypad);
     if (!parsed || parsed.frac.n <= 0) return;
-    const res = submitStationAnswer(round, persisted, 'main', parsed.frac);
+    const res = submitStationAnswer(round, persisted, parsed.frac);
     render();
     if (res && (res.outcome === 'wrong' || res.outcome === 'needs_simplify')) {
-      triggerStationShake('main');
+      triggerTicketShake();
     }
   }
 });
 
-// Initial boot
 render();
