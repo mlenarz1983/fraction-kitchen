@@ -387,12 +387,13 @@ button:disabled {
 
 .chef-level-cell {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
 }
 
 .level-select {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 6px 8px;
   border: 1.5px solid var(--ink);
   border-radius: var(--radius);
@@ -407,9 +408,96 @@ button:disabled {
   border-color: var(--red);
 }
 
-.level-tagline {
-  font-size: 0.76rem;
+.level-info-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.level-info-btn {
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.level-info-btn:hover,
+.level-info-btn.is-open {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.level-tooltip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 320px;
+  max-width: calc(100vw - 28px);
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: 3px 3px 0 var(--ink);
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.level-tooltip.is-open {
+  display: block;
+}
+
+@media (hover: hover) {
+  .level-info-wrap:hover .level-tooltip {
+    display: block;
+  }
+}
+
+.level-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.level-tooltip-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.level-tip-row {
+  padding: 3px 5px;
+  border-left: 2px solid transparent;
+}
+
+.level-tip-row.is-current {
+  background: var(--red-wash);
+  border-left-color: var(--red);
+}
+
+.level-tip-row dt {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.level-tip-row dd {
+  margin: 1px 0 0;
+  font-size: 0.78rem;
   color: var(--ink-soft);
+  line-height: 1.3;
 }
 
 .chef-ing-trigger {
@@ -1736,20 +1824,288 @@ button:disabled {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .screen {
-    padding: 14px 14px 32px;
+    padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Lobby on phones */
+  .masthead {
+    align-items: flex-start;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
   }
 
   .masthead-title {
-    font-size: 1.9rem;
+    font-size: 1.85rem;
+  }
+
+  .masthead-right {
+    align-items: flex-start;
+  }
+
+  .chef-row-main {
+    grid-template-columns: 28px minmax(0, 1fr) 26px;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .chef-row-block.is-inactive .chef-row-main {
+    grid-template-columns: 28px minmax(0, 1fr) 26px;
+  }
+
+  .chef-row-block.is-inactive .chef-off-label {
+    grid-column: 2 / -1;
+  }
+
+  .chef-level-cell {
+    grid-column: 1 / -1;
+  }
+
+  .chef-dish-cell {
+    grid-column: 1 / -1;
+  }
+
+  .chef-ing-trigger {
+    grid-column: 1 / -1;
+    min-height: 40px;
+  }
+
+  .btn-remove,
+  .remove-spacer {
+    grid-row: 1;
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .chef-drawer {
+    padding: 12px;
+  }
+
+  /* Phone-friendly centered modal sheet for Level Guide tooltip */
+  .level-tooltip.is-open {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%);
+    width: calc(100vw - 24px);
+    max-width: 360px;
+    max-height: 80vh;
+    overflow-y: auto;
+    z-index: 100;
+    box-shadow: 0 0 0 100vmax rgba(20, 20, 20, 0.35), 4px 4px 0 var(--ink);
   }
 
   .rules-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .start-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .start-bar .btn {
+    width: 100%;
+  }
+
+  /* Active Kitchen on phones */
+  .top-bar {
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+
+  .top-bar-left {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .top-progress-track {
+    display: none;
+  }
+
+  .top-bar-right {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hud-switch {
+    text-align: center;
+    padding: 7px 6px;
+  }
+
+  .order-rail {
+    margin-bottom: 12px;
+    min-height: 46px;
+  }
+
+  .ticket-meta-bar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .ticket-chef-name {
+    font-size: 1.3rem;
+  }
+
+  .warmth-meter {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .warmth-top {
+    justify-content: flex-start;
+  }
+
+  .ticket-body {
+    padding: 14px 12px;
+    gap: 10px;
+  }
+
+  .ticket-prompt {
+    font-size: 0.96rem;
+  }
+
+  .expr-row {
+    gap: 8px;
+  }
+
+  .dish-svg {
+    max-width: 112px;
+    height: auto;
+  }
+
+  .input-builder .dish-svg {
+    max-width: 164px;
+    height: auto;
+  }
+
+  .problem-stage:has(.dish-svg) .expr-op,
+  .problem-stage:has(.dish-svg) .expr-mystery,
+  .problem-stage:has(.dish-svg) .expr-whole-goal,
+  .problem-stage:has(.dish-svg) .expr-vs {
+    margin-top: 28px;
+  }
+
+  .expr-op {
+    font-size: 1.45rem;
+  }
+
+  .expr-mystery {
+    width: 38px;
+    height: 42px;
+    font-size: 1.35rem;
+  }
+
+  .expr-whole-goal {
+    font-size: 0.82rem;
+    padding: 7px 10px;
+  }
+
+  .frac-size-lg {
+    font-size: 1.2rem;
+  }
+
+  .frac-size-lg .frac-whole {
+    font-size: 1.55rem;
+  }
+
+  /* Inputs on phones */
+  .ticket-input-zone {
+    padding: 14px 12px 16px;
+  }
+
+  .choices-grid,
+  .compare-grid {
+    gap: 9px;
+  }
+
+  .choice-key {
+    min-height: 68px;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .choice-mini-dish .dish-svg {
+    max-width: 44px;
+  }
+
+  .builder-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .builder-readout {
+    justify-content: center;
+  }
+
+  .builder-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+  }
+
+  .keypad-display-row {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .kp-slot {
+    min-width: 56px;
+    height: 44px;
+  }
+
+  .kp-slot-whole {
+    min-width: 48px;
+    height: 54px;
+  }
+
+  .kp-bar {
+    width: 58px;
   }
 
   .keypad-grid {
     grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .kp-key {
+    min-height: 50px;
+  }
+
+  /* Show Work on phones */
+  .work-drawer {
+    padding: 12px;
+  }
+
+  .work-before-after {
+    gap: 6px;
+  }
+
+  .work-dish-mini .dish-svg {
+    max-width: 68px;
+  }
+
+  /* Receipt Summary on phones */
+  .receipt-card {
+    padding: 18px 14px;
+    gap: 16px;
+  }
+
+  .receipt-head h1 {
+    font-size: 1.7rem;
+  }
+
+  .receipt-actions {
+    flex-direction: column;
+  }
+
+  .receipt-actions .btn {
+    width: 100%;
   }
 }

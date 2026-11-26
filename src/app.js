@@ -38,6 +38,7 @@ let persisted = loadPersistedState();
 let view = 'lobby'; // 'lobby' | 'play' | 'summary'
 let round = null;
 let expandedChefId = null; // Expand one chef's topping + overrides drawer at a time to keep lobby crisp
+let openLevelInfoId = null; // Currently pinned Level Guide tooltip (for tablet/phone tap)
 let warmthTimerId = null;
 
 function getPlayer(id) {
@@ -208,6 +209,15 @@ function renderChefRowHTML(player) {
     })
     .join('');
 
+  const isInfoOpen = openLevelInfoId === player.id;
+  const levelGuideRows = LEVELS.map(
+    (l) => `
+      <div class="level-tip-row ${l.id === player.level ? 'is-current' : ''}">
+        <dt>${l.code} · ${l.name}</dt>
+        <dd>${l.tagline}</dd>
+      </div>`
+  ).join('');
+
   return `
     <div class="chef-row-block ${player.active ? 'is-active' : 'is-inactive'}" data-player-card="${player.id}">
       <div class="chef-row-main">
@@ -239,7 +249,23 @@ function renderChefRowHTML(player) {
             <select class="level-select" id="lvl-${player.id}" data-action="set-player-level" data-player="${player.id}" aria-label="Difficulty level for ${escapeHTML(player.name)}">
               ${levelOptions}
             </select>
-            <span class="level-tagline">${lvl.tagline}</span>
+            <div class="level-info-wrap ${isInfoOpen ? 'is-open' : ''}">
+              <button
+                type="button"
+                class="level-info-btn ${isInfoOpen ? 'is-open' : ''}"
+                data-action="toggle-level-info"
+                data-player="${player.id}"
+                aria-label="Explain all levels"
+                aria-expanded="${isInfoOpen}"
+              >i</button>
+              <div class="level-tooltip ${isInfoOpen ? 'is-open' : ''}" role="tooltip">
+                <div class="level-tooltip-head">
+                  <span class="mono-label">LEVEL GUIDE</span>
+                  <button type="button" class="btn-text-close" data-action="close-level-info" aria-label="Close level guide">×</button>
+                </div>
+                <dl class="level-tooltip-list">${levelGuideRows}</dl>
+              </div>
+            </div>
           </div>
 
           <div class="seg-bar seg-mini chef-dish-cell">
@@ -805,8 +831,32 @@ appEl.addEventListener('click', (e) => {
   }
 
   const target = e.target.closest('[data-action]');
-  if (!target) return;
+  if (!target) {
+    if (openLevelInfoId && !e.target.closest('.level-info-wrap')) {
+      openLevelInfoId = null;
+      render();
+    }
+    return;
+  }
   const action = target.dataset.action;
+
+  if (action === 'toggle-level-info') {
+    const id = target.dataset.player;
+    openLevelInfoId = openLevelInfoId === id ? null : id;
+    render();
+    return;
+  }
+
+  if (action === 'close-level-info') {
+    openLevelInfoId = null;
+    render();
+    return;
+  }
+
+  // Close open tooltip when taking any other lobby/game action
+  if (openLevelInfoId) {
+    openLevelInfoId = null;
+  }
 
   // --- LOBBY ---
   if (action === 'add-player') {
