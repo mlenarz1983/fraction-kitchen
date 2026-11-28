@@ -1,8 +1,10 @@
 {
+  "id": "/fraction-kitchen/",
   "name": "Fraction Kitchen",
   "short_name": "Fractions",
   "description": "A 1–4 player family fractions game with Pizza & Bento Box orders, 9 difficulty levels (L01–L09), and animated visual Show Work.",
-  "start_url": "./",
+  "start_url": "/fraction-kitchen/",
+  "scope": "/fraction-kitchen/",
   "display": "standalone",
   "background_color": "#F8F6F0",
   "theme_color": "#F8F6F0",
@@ -11,18 +13,19 @@
       "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "./favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
