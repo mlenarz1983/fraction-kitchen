@@ -38,8 +38,44 @@ let persisted = loadPersistedState();
 let view = 'lobby'; // 'lobby' | 'play' | 'summary'
 let round = null;
 let expandedChefId = null; // Expand one chef's topping + overrides drawer at a time to keep lobby crisp
-let openLevelInfoId = null; // Currently pinned Level Guide tooltip (for tablet/phone tap)
+let openLevelInfoId = null; // Currently pinned Level Guide tooltip (for touch screens)
+let activeModal = null; // 'help' | 'install' | null
+let deferredInstallPrompt = null;
 let warmthTimerId = null;
+
+function isStandaloneMode() {
+  return (
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function getPlatformHint() {
+  const ua = window.navigator.userAgent || '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|Edg|CriOS|FxiOS/.test(ua);
+  const isMac = /Macintosh|Mac OS X/.test(ua) && !isIOS;
+  return { isIOS, isSafari, isMac };
+}
+
+function shouldShowInstallButton() {
+  if (isStandaloneMode()) return false;
+  if (deferredInstallPrompt) return true;
+  const { isIOS, isSafari } = getPlatformHint();
+  return isIOS || isSafari;
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (view === 'lobby') render();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  if (activeModal === 'install') activeModal = null;
+  render();
+});
 
 function getPlayer(id) {
   return persisted.players.find((p) => p.id === id);
@@ -72,6 +108,7 @@ function renderLobbyHTML() {
   const activePlayers = persisted.players.filter((p) => p.active);
   const nextUnlock = nextUnlockInfo(persisted.familyStars);
   const { settings } = persisted;
+  const showInstall = shouldShowInstallButton();
 
   const chefRows = persisted.players.map((p) => renderChefRowHTML(p)).join('');
 
@@ -79,12 +116,20 @@ function renderLobbyHTML() {
     <div class="screen screen-lobby">
       <header class="masthead">
         <div class="masthead-left">
-          <span class="mono-kicker">FAMILY EDITION · LEVELS L01–L09</span>
+          <span class="mono-kicker">1–4 PLAYERS · LEVELS L01–L09</span>
           <h1 class="masthead-title">Fraction Kitchen</h1>
         </div>
         <div class="masthead-right">
+          <div class="masthead-actions">
+            ${
+              showInstall
+                ? `<button type="button" class="btn btn-outline btn-sm" data-action="trigger-install" id="btn-install-app">Install App</button>`
+                : ''
+            }
+            <button type="button" class="btn-help-sq" data-action="open-help" id="btn-open-help" aria-label="How to Play" title="How to Play">?</button>
+          </div>
           <div class="star-ledger">
-            <span class="mono-label">FAMILY STARS</span>
+            <span class="mono-label">KITCHEN STARS</span>
             <strong class="star-count">${persisted.familyStars}</strong>
           </div>
           <span class="star-unlock-note">
@@ -127,7 +172,7 @@ function renderLobbyHTML() {
                 <button type="button" class="seg-btn ${settings.mode === 'coop' ? 'is-active' : ''}" data-action="set-setting" data-key="mode" data-val="coop">Co-op</button>
                 <button type="button" class="seg-btn ${settings.mode === 'cookoff' ? 'is-active' : ''}" data-action="set-setting" data-key="mode" data-val="cookoff">Cook-Off</button>
               </div>
-              <span class="rule-note">${settings.mode === 'coop' ? 'Shared family order rail & streak.' : 'Level-fair scoring across all tiers.'}</span>
+              <span class="rule-note">${settings.mode === 'coop' ? 'Shared order rail & team streak.' : 'Level-fair scoring across all tiers.'}</span>
             </div>
 
             <div class="rule-item">
@@ -139,7 +184,7 @@ function renderLobbyHTML() {
                   )
                   .join('')}
               </div>
-              <span class="rule-note">Short 5–10 minute family rounds.</span>
+              <span class="rule-note">Short 5–10 minute rounds.</span>
             </div>
 
             <div class="rule-item">
@@ -200,7 +245,7 @@ function renderChefRowHTML(player) {
           data-action="set-player-ingredient"
           data-player="${player.id}"
           data-ingredient="${item.id}"
-          title="${locked ? `Unlock at ${item.unlockStars} Family Stars` : item.name}"
+          title="${locked ? `Unlock at ${item.unlockStars} Kitchen Stars` : item.name}"
           ${locked ? 'disabled' : ''}
         >
           ${renderIngredientBadgeSVG(player.dish, item.id, 24)}
@@ -441,6 +486,7 @@ function renderPlayHTML() {
           <button type="button" class="hud-switch ${settings.showSolution !== 'off' ? 'is-on' : ''}" data-action="live-cycle-solution">
             SOL: ${solLabel}
           </button>
+          <button type="button" class="btn-help-sq" data-action="open-help" aria-label="How to Play" title="How to Play">?</button>
         </div>
       </header>
 
@@ -674,7 +720,7 @@ function renderSummaryHTML() {
     <div class="screen screen-summary">
       <div class="receipt-card">
         <div class="receipt-head">
-          <span class="mono-label">SERVICE COMPLETE · +${round.starsEarnedThisRound} FAMILY STARS (TOTAL ${persisted.familyStars})</span>
+          <span class="mono-label">SERVICE COMPLETE · +${round.starsEarnedThisRound} KITCHEN STARS (TOTAL ${persisted.familyStars})</span>
           <h1>${round.mode === 'coop' ? 'Kitchen Cleared' : 'Cook-Off Final Check'}</h1>
           <p class="receipt-sub">
             ${round.completedOrders.length} tickets served · ${firstTryTotal} first-try accuracy
@@ -744,21 +790,81 @@ function renderSummaryHTML() {
     </div>`;
 }
 
+function renderModalHTML() {
+  if (!activeModal) return '';
+
+  if (activeModal === 'help') {
+    return `
+      <div class="modal-backdrop" data-action="close-modal" role="dialog" aria-modal="true" aria-labelledby="modal-help-title">
+        <div class="modal-card" data-modal-body="true">
+          <div class="modal-head">
+            <span class="mono-label">HOW TO PLAY</span>
+            <button type="button" class="btn-text-close" data-action="close-modal" aria-label="Close help">CLOSE ×</button>
+          </div>
+          <h2 id="modal-help-title" class="modal-title">Fraction Kitchen</h2>
+          <ol class="help-list">
+            <li><strong>Pick 1–4 Chefs:</strong> Check who is playing, rename anyone inline, and give each player their own level (<code>L01</code>–<code>L09</code>) and dish (Pizza or Bento). Tap <code>i</code> next to any level for the full guide.</li>
+            <li><strong>Serve Orders on Your Turn:</strong> Getting the answer right always serves the ticket (no harsh timeouts). Fast first-try answers earn a <strong>HOT +50</strong> speed bonus.</li>
+            <li><strong>See the Math Visually:</strong> Tap <strong>Cut to Match</strong> to slice dishes into common denominators, or <strong>Show Work</strong> for step-by-step visual walkthroughs.</li>
+            <li><strong>Co-op or Cook-Off:</strong> Play together toward a shared Order Pass &amp; Kitchen Stars (unlocking bonus toppings/fillings), or switch to level-fair Cook-Off scoring.</li>
+          </ol>
+          <div class="help-meta">
+            <div><span class="mono-label">KEYBOARD (DESKTOP)</span><p>Type <code>0–9</code>, press <code>/</code> or <code>Tab</code> to move between numerator and denominator, and <code>Enter</code> to serve.</p></div>
+            <div><span class="mono-label">AUDIO &amp; PRIVACY</span><p>Silent by design (no sound). All player profiles and stars stay locally in your browser — zero accounts or tracking.</p></div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (activeModal === 'install') {
+    const { isIOS, isMac } = getPlatformHint();
+    return `
+      <div class="modal-backdrop" data-action="close-modal" role="dialog" aria-modal="true" aria-labelledby="modal-install-title">
+        <div class="modal-card" data-modal-body="true">
+          <div class="modal-head">
+            <span class="mono-label">INSTALL APP</span>
+            <button type="button" class="btn-text-close" data-action="close-modal" aria-label="Close install instructions">CLOSE ×</button>
+          </div>
+          <h2 id="modal-install-title" class="modal-title">Add to Home Screen or Dock</h2>
+          <p class="modal-intro">Fraction Kitchen runs full-screen offline and updates automatically whenever you are online.</p>
+          <div class="install-steps">
+            <div class="install-row ${isIOS ? 'is-highlighted' : ''}">
+              <span class="mono-label">IPHONE / IPAD (SAFARI)</span>
+              <p>Tap the <strong>Share</strong> button, then tap <strong>Add to Home Screen</strong>.</p>
+            </div>
+            <div class="install-row ${isMac ? 'is-highlighted' : ''}">
+              <span class="mono-label">MAC (SAFARI)</span>
+              <p>In the menu bar, choose <strong>File → Add to Dock</strong>.</p>
+            </div>
+            <div class="install-row">
+              <span class="mono-label">ANDROID / WINDOWS / CHROME / EDGE</span>
+              <p>Open the browser menu (<strong>⋮</strong>) and choose <strong>Add to Home screen → Install</strong> or <strong>Install Fraction Kitchen</strong>.</p>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  return '';
+}
+
 /* ===========================
    RENDER LOOP & WARMTH TICKER
    =========================== */
 
 function render() {
+  let screenHTML = '';
   if (view === 'lobby') {
     stopWarmthTicker();
-    appEl.innerHTML = renderLobbyHTML();
+    screenHTML = renderLobbyHTML();
   } else if (view === 'play') {
-    appEl.innerHTML = renderPlayHTML();
+    screenHTML = renderPlayHTML();
     startWarmthTicker();
   } else {
     stopWarmthTicker();
-    appEl.innerHTML = renderSummaryHTML();
+    screenHTML = renderSummaryHTML();
   }
+  appEl.innerHTML = screenHTML + renderModalHTML();
 }
 
 function startWarmthTicker() {
@@ -839,6 +945,36 @@ appEl.addEventListener('click', (e) => {
     return;
   }
   const action = target.dataset.action;
+
+  if (action === 'close-modal') {
+    if (target.classList.contains('modal-backdrop') && e.target.closest('[data-modal-body]')) {
+      return;
+    }
+    activeModal = null;
+    render();
+    return;
+  }
+
+  if (action === 'open-help') {
+    openLevelInfoId = null;
+    activeModal = 'help';
+    render();
+    return;
+  }
+
+  if (action === 'trigger-install') {
+    openLevelInfoId = null;
+    if (deferredInstallPrompt) {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      promptEvent.prompt();
+      promptEvent.userChoice.finally(() => render());
+      return;
+    }
+    activeModal = 'install';
+    render();
+    return;
+  }
 
   if (action === 'toggle-level-info') {
     const id = target.dataset.player;
@@ -1143,6 +1279,15 @@ appEl.addEventListener('input', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (activeModal || openLevelInfoId) {
+      activeModal = null;
+      openLevelInfoId = null;
+      render();
+      return;
+    }
+  }
+  if (activeModal) return;
   if (view !== 'play' || !round?.station) return;
   if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
     return;

@@ -93,7 +93,7 @@ export const LEVELS = [
     code: 'L08',
     name: 'Head Chef',
     tagline: '3-fraction combos & recipe scaling',
-    audience: 'Parent Warm-Up',
+    audience: 'Adult Warm-Up',
     defaultInput: 'keypad',
     allowBuilder: false,
     defaultVisuals: false,
@@ -105,7 +105,7 @@ export const LEVELS = [
     code: 'L09',
     name: 'Kitchen Nightmare',
     tagline: 'Ugly primes, gnarly borrowing & mixed division',
-    audience: 'Humble the Parents',
+    audience: 'Extreme Challenge',
     defaultInput: 'keypad',
     allowBuilder: false,
     defaultVisuals: false,
@@ -186,7 +186,7 @@ export const CUSTOMERS = [
 export const DEFAULT_PLAYERS = [
   {
     id: 'p1',
-    name: 'Kid 1',
+    name: 'Chef 1',
     active: true,
     level: 1,
     dish: 'pizza',
@@ -195,7 +195,7 @@ export const DEFAULT_PLAYERS = [
   },
   {
     id: 'p2',
-    name: 'Kid 2',
+    name: 'Chef 2',
     active: true,
     level: 2,
     dish: 'bento',
@@ -204,7 +204,7 @@ export const DEFAULT_PLAYERS = [
   },
   {
     id: 'p3',
-    name: 'Mom',
+    name: 'Chef 3',
     active: false,
     level: 7,
     dish: 'bento',
@@ -213,7 +213,7 @@ export const DEFAULT_PLAYERS = [
   },
   {
     id: 'p4',
-    name: 'Dad',
+    name: 'Chef 4',
     active: false,
     level: 8,
     dish: 'pizza',

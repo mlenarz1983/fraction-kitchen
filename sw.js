@@ -1,14 +1,16 @@
 /**
  * Fraction Kitchen — Zero-Maintenance Network-First Service Worker
  *
- * Strategy:
- * - Always tries network first (revalidating past GitHub Pages' 10-min HTTP cache)
- *   so phones & tablets receive every new deploy automatically without reinstalling.
- * - Keeps a fresh offline fallback cache so the installed WebAPK still launches offline.
- * - Immediately activates new versions via skipWaiting() + clients.claim().
+ * Shared-origin safe:
+ * - Strictly isolates all cache reads and cleanup to caches prefixed with
+ *   'fraction-kitchen-' so sibling apps on the same GitHub Pages origin
+ *   (https://mlenarz1983.github.io/<other-repo>/) are never affected.
+ * - Network-first with HTTP revalidation so installed apps receive updates
+ *   automatically without reinstalling, while still launching offline.
  */
 
-const CACHE_NAME = 'fraction-kitchen-runtime-v1';
+const CACHE_PREFIX = 'fraction-kitchen-';
+const CACHE_NAME = `${CACHE_PREFIX}runtime-v1`;
 
 const SHELL_ASSETS = [
   './',
@@ -16,6 +18,8 @@ const SHELL_ASSETS = [
   './styles.css',
   './manifest.webmanifest',
   './favicon.svg',
+  './favicon-32x32.png',
+  './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png',
@@ -49,7 +53,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -60,24 +68,22 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Only intercept same-origin requests within our app scope
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with HTTP revalidation; fall back to cache when offline
   event.respondWith(
     (async () => {
+      const cache = await caches.open(CACHE_NAME);
       try {
         const freshResponse = await fetch(request, { cache: 'no-cache' });
         if (freshResponse && freshResponse.ok && freshResponse.type === 'basic') {
-          const cache = await caches.open(CACHE_NAME);
           cache.put(request, freshResponse.clone()).catch(() => undefined);
         }
         return freshResponse;
       } catch {
-        const cached = await caches.match(request, { ignoreSearch: true });
+        const cached = await cache.match(request, { ignoreSearch: true });
         if (cached) return cached;
         if (request.mode === 'navigate') {
-          const fallback = await caches.match('./index.html', { ignoreSearch: true });
+          const fallback = await cache.match('./index.html', { ignoreSearch: true });
           if (fallback) return fallback;
         }
         throw new Error('Offline and no cached response available');

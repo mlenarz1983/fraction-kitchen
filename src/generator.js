@@ -1301,7 +1301,7 @@ function generateL9(dish) {
       builderConfig: null,
       choices: buildChoices(ans, rawAns, terms, 9),
       workSteps,
-      nightmareNote: `${cDen} tiny ${w.pieces} and a borrow! Kids, grab popcorn and watch!`,
+      nightmareNote: `${cDen} tiny ${w.pieces} and a borrow! Grab popcorn and watch!`,
     };
   }
 
